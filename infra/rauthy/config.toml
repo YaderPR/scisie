@@ -1,0 +1,32 @@
+# Configuración base de Rauthy para desarrollo local.
+# Los secretos (contraseñas de BD, clave de cifrado y admin) se inyectan
+# mediante variables de entorno desde `.env`; este archivo no contiene secretos.
+
+[bootstrap]
+admin_email = "admin@scisie.local"
+
+[cluster]
+node_id = 1
+nodes = ["1 localhost:8100 localhost:8200"]
+
+[database]
+hiqlite = false
+pg_host = "postgres"
+pg_port = 5432
+pg_db_name = "rauthy"
+pg_tls = "disable"
+
+[email]
+smtp_url = "mailpit"
+smtp_port = 1025
+smtp_from = "SCISIE <no-reply@scisie.local>"
+smtp_tls_mode = "danger-insecure"
+
+[server]
+scheme = "http"
+pub_url = "localhost:8100"
+proxy_mode = false
+
+[webauthn]
+rp_id = "localhost"
+rp_origin = "http://localhost:8100"

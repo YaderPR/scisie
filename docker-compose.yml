@@ -1,0 +1,155 @@
+name: scisie
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: postgres
+      RAUTHY_DB_PASSWORD: ${RAUTHY_DB_PASSWORD:?definir RAUTHY_DB_PASSWORD en .env}
+      AUTHZ_DB_OWNER_PASSWORD: ${AUTHZ_DB_OWNER_PASSWORD:?definir AUTHZ_DB_OWNER_PASSWORD en .env}
+      CORE_DB_OWNER_PASSWORD: ${CORE_DB_OWNER_PASSWORD:?definir CORE_DB_OWNER_PASSWORD en .env}
+      COMM_DB_OWNER_PASSWORD: ${COMM_DB_OWNER_PASSWORD:?definir COMM_DB_OWNER_PASSWORD en .env}
+      AUTHZ_DB_APP_PASSWORD: ${AUTHZ_DB_APP_PASSWORD:?definir AUTHZ_DB_APP_PASSWORD en .env}
+      CORE_DB_APP_PASSWORD: ${CORE_DB_APP_PASSWORD:?definir CORE_DB_APP_PASSWORD en .env}
+      COMM_DB_APP_PASSWORD: ${COMM_DB_APP_PASSWORD:?definir COMM_DB_APP_PASSWORD en .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio:
+    image: scisie/minio:RELEASE.2025-10-15T17-29-55Z
+    build:
+      context: ./infra/minio
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?definir MINIO_ROOT_USER en .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?definir MINIO_ROOT_PASSWORD en .env}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  minio-init:
+    image: scisie/minio:RELEASE.2025-10-15T17-29-55Z
+    entrypoint: ["/usr/local/bin/init-buckets.sh"]
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?definir MINIO_ROOT_USER en .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?definir MINIO_ROOT_PASSWORD en .env}
+      AUTHZ_S3_ACCESS_KEY: ${AUTHZ_S3_ACCESS_KEY:?definir AUTHZ_S3_ACCESS_KEY en .env}
+      AUTHZ_S3_SECRET_KEY: ${AUTHZ_S3_SECRET_KEY:?definir AUTHZ_S3_SECRET_KEY en .env}
+      CORE_S3_ACCESS_KEY: ${CORE_S3_ACCESS_KEY:?definir CORE_S3_ACCESS_KEY en .env}
+      CORE_S3_SECRET_KEY: ${CORE_S3_SECRET_KEY:?definir CORE_S3_SECRET_KEY en .env}
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  nats:
+    image: nats:2.15.4-alpine
+    restart: unless-stopped
+    command:
+      - "--user"
+      - "${NATS_USER:?definir NATS_USER en .env}"
+      - "--pass"
+      - "${NATS_PASSWORD:?definir NATS_PASSWORD en .env}"
+      - "--jetstream"
+      - "--store_dir"
+      - "/data"
+      - "--http_port"
+      - "8222"
+    ports:
+      - "127.0.0.1:${NATS_PORT:-4222}:4222"
+      - "127.0.0.1:${NATS_MONITOR_PORT:-8222}:8222"
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8222/healthz | grep -q '\"status\":\"ok\"'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8025/livez"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.5
+    restart: unless-stopped
+    environment:
+      HIQLITE: "false"
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: rauthy
+      PG_PASSWORD: ${RAUTHY_DB_PASSWORD:?definir RAUTHY_DB_PASSWORD en .env}
+      PG_DB_NAME: rauthy
+      PG_TLS: disable
+      BOOTSTRAP_ADMIN_EMAIL: ${RAUTHY_ADMIN_EMAIL:?definir RAUTHY_ADMIN_EMAIL en .env}
+      BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD:?definir RAUTHY_ADMIN_PASSWORD en .env}
+      HQL_SECRET_RAFT: ${RAUTHY_CLUSTER_SECRET_RAFT:?definir RAUTHY_CLUSTER_SECRET_RAFT en .env}
+      HQL_SECRET_API: ${RAUTHY_CLUSTER_SECRET_API:?definir RAUTHY_CLUSTER_SECRET_API en .env}
+      ENC_KEYS: ${RAUTHY_ENC_KEYS:?definir RAUTHY_ENC_KEYS en .env}
+      ENC_KEY_ACTIVE: ${RAUTHY_ENC_KEY_ACTIVE:?definir RAUTHY_ENC_KEY_ACTIVE en .env}
+      LISTEN_ADDRESS: 0.0.0.0
+      LISTEN_SCHEME: http
+      LISTEN_PORT_HTTP: "8080"
+      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8100}
+      PROXY_MODE: "false"
+      COOKIE_MODE: ${RAUTHY_COOKIE_MODE:-danger-insecure}
+      RP_ID: ${RAUTHY_RP_ID:-localhost}
+      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-http://localhost:8100}
+      RAUTHY_ADMIN_EMAIL: ${RAUTHY_ADMIN_EMAIL:?definir RAUTHY_ADMIN_EMAIL en .env}
+      SMTP_URL: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: "SCISIE <no-reply@scisie.local>"
+      SMTP_TLS_MODE: danger-insecure
+      LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:${RAUTHY_HTTP_PORT:-8100}:8080"
+    volumes:
+      - ./infra/rauthy/config.toml:/app/config.toml:ro
+      - rauthy_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  minio_data:
+  nats_data:
+  rauthy_data:
