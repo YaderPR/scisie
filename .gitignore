@@ -1,0 +1,34 @@
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Go
+/backend/bin/
+/backend/tmp/
+/backend/*.exe
+/backend/*.test
+/backend/*.out
+/backend/coverage/
+
+# Node / SvelteKit
+node_modules/
+/frontend/.svelte-kit/
+/frontend/build/
+/frontend/dist/
+/frontend/.vercel/
+/frontend/.output/
+*.tsbuildinfo
+
+# Logs y temporales
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
