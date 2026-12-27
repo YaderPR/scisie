@@ -50,7 +50,19 @@ curl http://localhost:8101/health
 # {"service":"authz-service","status":"ok"}
 ```
 
-`authz-service` valida los access tokens JWT de Rauthy contra su JWKS y protege `GET /auth/me` con `Authorization: Bearer <token>`:
+`authz-service` valida los access tokens JWT de Rauthy contra su JWKS, mantiene un espejo local de usuarios (`authz.usuarios`) y gestiona usuarios, roles y permisos. Todas las rutas salvo `/health` exigen un JWT válido (`Authorization: Bearer <token>`) y un usuario espejo activo; los endpoints de administración exigen además el permiso correspondiente:
+
+| Método y ruta | Permiso | Descripción |
+|---------------|---------|-------------|
+| `GET /health` | público | Estado del servicio |
+| `GET /auth/me` | usuario activo | Identidad, estado, roles y permisos efectivos del usuario autenticado |
+| `GET /usuarios` | `usuarios.gestionar` | Lista el espejo local de usuarios |
+| `POST /usuarios` | `usuarios.gestionar` | Crea la identidad en Rauthy y el espejo local (envía correo de primer acceso) |
+| `PUT /usuarios/:sub` | `usuarios.gestionar` | Edita datos, roles y estado (activo/inactivo) de un usuario |
+| `GET /roles` | `usuarios.gestionar` o `roles.gestionar` | Lista roles con sus permisos |
+| `POST /roles` | `roles.gestionar` | Crea un rol personalizado |
+| `PUT /roles/:id` | `roles.gestionar` | Edita un rol (nombre, descripción, permisos, activo) |
+| `GET /permisos` | `roles.gestionar` | Lista el catálogo de permisos |
 
 ```bash
 curl -i http://localhost:8101/auth/me
@@ -58,10 +70,12 @@ curl -i http://localhost:8101/auth/me
 
 # Con un token válido obtenido desde la SPA:
 curl -H "Authorization: Bearer <access_token>" http://localhost:8101/auth/me
-# 200 {"sub":"...","email":"admin@scisie.local","message":"usuario autenticado"}
+# 200 {"sub":"...","email":"admin@scisie.local","nombre":"admin","estado":"activo","roles":[...],"permisos":[...]}
 ```
 
 Sin token, con un token manipulado, expirado o con `iss`, `aud`, `typ` o `sub` inválidos, la respuesta es `401` (fail-closed). La validación comprueba firma (`RS256`, `RS384`, `RS512` o `EdDSA`), `iss`, `aud`, `exp`, `nbf`/`iat` con 30 s de tolerancia, `typ=Bearer` y `sub`; las claves se cachean 5 minutos y se recargan si aparece un `kid` desconocido.
+
+Además de la firma, cada petición comprueba que el usuario espejo esté activo (un usuario desactivado recibe `403` aunque su JWT siga vigente) y que posea el permiso del endpoint (`403` si no lo tiene). Si la base de datos o la Admin API de Rauthy no pueden consultarse, la petición se rechaza con `503` (RNF-20). La desactivación, degradación o desasignación del rol administrador del último administrador activo se rechaza con `409` y un mensaje de negocio (RF-40).
 
 ### Variables de entorno
 
@@ -75,6 +89,19 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `RAUTHY_ISSUER` | Issuer OIDC de Rauthy | `http://localhost:8100/auth/v1/` |
 | `RAUTHY_JWKS_URL` | Endpoint JWKS de Rauthy | `http://localhost:8100/auth/v1/oidc/certs` |
 | `RAUTHY_CLIENT_ID` | Client ID público del frontend | `scisie-frontend` |
+| `RAUTHY_ADMIN_URL` | URL base de la Admin API de Rauthy | coincide con `RAUTHY_ISSUER` |
+| `RAUTHY_API_KEY` | API key de la Admin API (`<nombre>$<secreto>`); obligatoria para gestionar usuarios | sin valor por defecto |
+| `AUTHZ_DB_HOST` | Host de PostgreSQL | `localhost` |
+| `AUTHZ_DB_PORT` | Puerto de PostgreSQL | `5432` |
+| `AUTHZ_DB_USER` | Usuario de aplicación (consultas diarias) | `authz_app` |
+| `AUTHZ_DB_APP_PASSWORD` | Contraseña de `authz_app` (definida en `.env`) | sin valor por defecto |
+| `AUTHZ_DB_OWNER_USER` | Usuario propietario (solo aplica migraciones goose) | `authz_owner` |
+| `AUTHZ_DB_OWNER_PASSWORD` | Contraseña de `authz_owner` (definida en `.env`) | sin valor por defecto |
+| `AUTHZ_DB_NAME` | Base de datos | `scisie` |
+| `AUTHZ_DB_SSLMODE` | Modo SSL de PostgreSQL | `disable` |
+| `AUTHZ_INITIAL_ADMIN_EMAIL` | Correo que recibe el rol `administrador` al sincronizarse por primera vez | usa `RAUTHY_ADMIN_EMAIL`; si no, `admin@scisie.local` |
+
+> `authz-service` aplica las migraciones del esquema `authz` con `goose` al arrancar usando `AUTHZ_DB_OWNER_USER`; el resto de consultas usa `AUTHZ_DB_USER` (permisos mínimos). Si falta `RAUTHY_API_KEY` o las credenciales de base de datos, el servicio no arranca (falla al inicio, no en caliente).
 
 **`core-api`**
 
@@ -169,6 +196,20 @@ Flujo resumido:
 
 La documentación pedagógica completa está en `../docs/07-exposicion/componentes/autenticacion-oidc.md` y `../docs/07-exposicion/componentes/authz-service.md`.
 
+### API key de la Admin API de Rauthy (para `authz-service`)
+
+Para que `authz-service` pueda crear, actualizar y desactivar identidades en Rauthy necesita una API key de la Admin API. Se crea una sola vez con la cuenta de administrador:
+
+1. Entra en la UI de Rauthy (`http://localhost:8100/auth/v1/admin`) con `RAUTHY_ADMIN_EMAIL` y `RAUTHY_ADMIN_PASSWORD`.
+2. Ve a **API Keys → Add New** (o `POST /auth/v1/api_keys` desde la sesión de administrador).
+3. Nombre sugerido: `scisie-authz`. En **Access** concede únicamente el grupo `Users` con los derechos `read`, `create`, `update` y `delete` (permisos mínimos, RNF-19).
+4. Rauthy muestra el secreto **una única vez** con formato `<nombre>$<secreto>`; guárdalo en `RAUTHY_API_KEY` del `.env` local. No se vuelve a mostrar después; si se pierde, créala de nuevo.
+
+Notas:
+- La API key solo la usa `authz-service` en el servidor; nunca se envía al frontend ni se registra en logs.
+- Con una API key no se pueden gestionar otras API keys (eso exige la sesión de administrador en la UI).
+- El primer administrador de SCISIE se asigna por correo: el usuario cuyo correo coincida con `AUTHZ_INITIAL_ADMIN_EMAIL` (o `RAUTHY_ADMIN_EMAIL`) recibe el rol `administrador` la primera vez que `authz-service` sincroniza su espejo local.
+
 ## Documentación
 
 La documentación del proyecto está en `../docs/`:
@@ -181,8 +222,9 @@ La documentación del proyecto está en `../docs/`:
 
 - Los tres servicios compilan, se ejecutan por separado y responden a `/health`.
 - La infraestructura local (PostgreSQL, MinIO, NATS, Mailpit y Rauthy) está definida en `docker-compose.yml`.
-- `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y protege `GET /auth/me`, que devuelve `sub` y `email`. Es fail-closed ante cualquier fallo.
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. Verificado con Chrome headless; `localStorage` vacío y `sessionStorage` sin tokens.
-- Pendiente para siguientes rebanadas: espejo `authz.usuarios`, roles/permisos, gestión de usuarios, refresh token con rotación, avatares y módulos funcionales.
+- `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y es fail-closed ante cualquier fallo.
+- **Gestión de usuarios, roles y permisos (rebanada actual):** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40). Verificado con pruebas unitarias y un E2E real con Chrome headless (alta/edición/desactivación, correo de primer acceso, 403 a no administrador y a usuario desactivado, RF-40).
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- Pendiente para siguientes rebanadas: avatares ("Mi perfil"), refresh token con rotación y módulos funcionales (inventario, notificaciones).
 - `core-api` y `communication-service` cargan su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones.
 - El frontend compila como SPA; faltan los módulos funcionales de inventario.

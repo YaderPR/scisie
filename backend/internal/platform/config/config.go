@@ -28,16 +28,67 @@ type RauthyConfig struct {
 	Issuer   string
 	JWKSURL  string
 	ClientID string
+	// AdminURL es la URL base de la Admin API de Rauthy; por defecto
+	// coincide con el issuer OIDC.
+	AdminURL string
+	// APIKey es la clave de la Admin API con formato "<nombre>$<secreto>".
+	// Solo authz-service la usa; nunca debe exponerse al frontend ni registrarse.
+	APIKey string
 }
 
 // Rauth devuelve la configuración de Rauthy leída desde variables de entorno.
 // Si alguna variable no está definida, se usa un valor por defecto adecuado para
 // desarrollo local.
 func Rauth() RauthyConfig {
+	issuer := String("RAUTHY_ISSUER", "http://localhost:8100/auth/v1/")
 	return RauthyConfig{
-		Issuer:   String("RAUTHY_ISSUER", "http://localhost:8100/auth/v1/"),
+		Issuer:   issuer,
 		JWKSURL:  String("RAUTHY_JWKS_URL", "http://localhost:8100/auth/v1/oidc/certs"),
 		ClientID: String("RAUTHY_CLIENT_ID", "scisie-frontend"),
+		AdminURL: String("RAUTHY_ADMIN_URL", strings.TrimRight(issuer, "/")),
+		APIKey:   String("RAUTHY_API_KEY", ""),
+	}
+}
+
+// InitialAdminEmail devuelve el correo de la cuenta que, al sincronizarse por
+// primera vez desde Rauthy, recibe el rol administrador. Si no se define
+// AUTHZ_INITIAL_ADMIN_EMAIL se usa RAUTHY_ADMIN_EMAIL y, por defecto, la cuenta
+// de administración local conocida.
+func InitialAdminEmail() string {
+	if email := String("AUTHZ_INITIAL_ADMIN_EMAIL", ""); email != "" {
+		return strings.ToLower(email)
+	}
+	if email := String("RAUTHY_ADMIN_EMAIL", ""); email != "" {
+		return strings.ToLower(email)
+	}
+	return "admin@scisie.local"
+}
+
+// AuthzDBConfig agrupa la configuración de la base de datos de authz-service.
+// AppUser es el usuario limitado para las consultas; OwnerUser es el
+// propietario del esquema y solo se usa para aplicar migraciones goose.
+type AuthzDBConfig struct {
+	Host          string
+	Port          string
+	Name          string
+	SSLMode       string
+	AppUser       string
+	AppPassword   string
+	OwnerUser     string
+	OwnerPassword string
+}
+
+// AuthzDB lee la configuración PostgreSQL de authz-service desde el entorno.
+func AuthzDB() AuthzDBConfig {
+	return AuthzDBConfig{
+		Host:          String("AUTHZ_DB_HOST", "localhost"),
+		Port:          String("AUTHZ_DB_PORT", "5432"),
+		Name:          String("AUTHZ_DB_NAME", "scisie"),
+		SSLMode:       String("AUTHZ_DB_SSLMODE", "disable"),
+		AppUser:       String("AUTHZ_DB_USER", "authz_app"),
+		AppPassword:   String("AUTHZ_DB_APP_PASSWORD", ""),
+		OwnerUser:     String("AUTHZ_DB_OWNER_USER", "authz_owner"),
+		OwnerPassword: String("AUTHZ_DB_OWNER_PASSWORD", ""),
 	}
 }
 
