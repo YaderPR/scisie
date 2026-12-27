@@ -8,7 +8,7 @@ Este repositorio contiene el esqueleto inicial del proyecto:
   - `cmd/authz-service` — puerto por defecto `8101` (`AUTHZ_ADDR`)
   - `cmd/core-api` — puerto por defecto `8102` (`CORE_ADDR`)
   - `cmd/communication-service` — puerto por defecto `8103` (`COMM_ADDR`)
-- `frontend/`: SvelteKit 3 + Svelte 5 + TypeScript + Tailwind CSS en modo SPA (`adapter-static`), con npm.
+- `frontend/`: SvelteKit 3 + Svelte 5 + TypeScript + Tailwind CSS en modo SPA (`adapter-static`), con npm. Incluye login OIDC Authorization Code + PKCE contra Rauthy, ruta protegida `/` que consulta `authz-service` y cierre de sesión.
 
 ## Requisitos
 
@@ -49,6 +49,19 @@ Cada servicio expone `GET /health`. Ejemplo:
 curl http://localhost:8101/health
 # {"service":"authz-service","status":"ok"}
 ```
+
+`authz-service` valida los access tokens JWT de Rauthy contra su JWKS y protege `GET /auth/me` con `Authorization: Bearer <token>`:
+
+```bash
+curl -i http://localhost:8101/auth/me
+# 401 {"error":"header Authorization requerido"}
+
+# Con un token válido obtenido desde la SPA:
+curl -H "Authorization: Bearer <access_token>" http://localhost:8101/auth/me
+# 200 {"sub":"...","email":"admin@scisie.local","message":"usuario autenticado"}
+```
+
+Sin token, con un token manipulado, expirado o con `iss`, `aud`, `typ` o `sub` inválidos, la respuesta es `401` (fail-closed). La validación comprueba firma (`RS256`, `RS384`, `RS512` o `EdDSA`), `iss`, `aud`, `exp`, `nbf`/`iat` con 30 s de tolerancia, `typ=Bearer` y `sub`; las claves se cachean 5 minutos y se recargan si aparece un `kid` desconocido.
 
 ### Variables de entorno
 
@@ -118,6 +131,44 @@ npm run preview   # previsualizar build
 
 El frontend se sirve como archivos estáticos (`build/index.html` como respaldo para rutas SPA).
 
+Variables públicas del frontend (Vite las incrusta en el bundle; no poner secretos en ellas):
+
+| Variable | Uso | Valor por defecto |
+|----------|-----|-------------------|
+| `VITE_OIDC_ISSUER` | Issuer OIDC de Rauthy | `http://localhost:8100/auth/v1/` |
+| `VITE_OIDC_CLIENT_ID` | Client ID público del frontend | `scisie-frontend` |
+| `VITE_AUTHZ_API_BASE` | Base de la API de `authz-service` en el navegador | `/api/authz` |
+
+En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:8101/*`; la misma ruta se conserva en `npm run preview`. En producción, el reverse proxy debe publicar frontend y `/api/authz/*` bajo el mismo origen. Ver `frontend/.env.example`.
+
+### Autenticación OIDC (Rauthy)
+
+La SPA usa **Authorization Code + PKCE (`S256`)** con `oidc-client-ts` y un cliente público (sin `client_secret`). El access token y el ID token viven solo en memoria; `sessionStorage` guarda el estado transitorio de PKCE y una marca booleana `scisie.auth.session` (sin tokens). Al recargar se intenta restaurar la sesión con `prompt=none` por redirección de nivel superior (Rauthy bloquea iframes), y al cerrar sesión se limpia el estado local y se llama al *end-session* de Rauthy.
+
+Para habilitar el login en un entorno local nuevo:
+
+1. Levantar la infraestructura (`docker compose up -d` en `repos/`) y acceder a la UI de administración de Rauthy (`http://localhost:8100/auth/v1/admin`) con `RAUTHY_ADMIN_EMAIL` y `RAUTHY_ADMIN_PASSWORD` del `.env` local.
+2. Crear en **Clients → Add New** un cliente con:
+   - **Client ID:** `scisie-frontend`; **Client Name:** `SCISIE`
+   - **Confidential:** desmarcado
+   - **Redirect URIs:** `http://localhost:5173/auth/callback`
+   - **Post Logout Redirect URIs:** `http://localhost:5173/login`
+   - **PKCE:** `S256` activado (`plain` desactivado)
+   - **Authentication Flows:** `authorization_code`
+   - **Allowed / Default Scopes:** `openid`, `profile`, `email`
+   - **Token Algorithms:** `EdDSA` por defecto (el backend también acepta `RS256`, `RS384` y `RS512`)
+3. En `repos/infra/rauthy/config.toml`, `[mfa] admin_force_mfa = false` permite al admin local iniciar sesión con contraseña sin registrar una passkey. Es una configuración **solo para desarrollo/pruebas locales**; en producción debe mantenerse MFA/passkey obligatorio.
+
+Flujo resumido:
+
+1. `/` sin sesión redirige a `/login`; el botón de login navega al `authorize` de Rauthy con PKCE.
+2. Rauthy autentica y devuelve el código a `/auth/callback`; la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
+3. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde `sub`/`email`.
+4. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
+5. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
+
+La documentación pedagógica completa está en `../docs/07-exposicion/componentes/autenticacion-oidc.md` y `../docs/07-exposicion/componentes/authz-service.md`.
+
 ## Documentación
 
 La documentación del proyecto está en `../docs/`:
@@ -130,6 +181,8 @@ La documentación del proyecto está en `../docs/`:
 
 - Los tres servicios compilan, se ejecutan por separado y responden a `/health`.
 - La infraestructura local (PostgreSQL, MinIO, NATS, Mailpit y Rauthy) está definida en `docker-compose.yml`.
-- `authz-service` carga la configuración de Rauthy y mantiene `/auth/me` cerrado (fail-closed) hasta implementar la validación JWKS.
+- `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y protege `GET /auth/me`, que devuelve `sub` y `email`. Es fail-closed ante cualquier fallo.
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. Verificado con Chrome headless; `localStorage` vacío y `sessionStorage` sin tokens.
+- Pendiente para siguientes rebanadas: espejo `authz.usuarios`, roles/permisos, gestión de usuarios, refresh token con rotación, avatares y módulos funcionales.
 - `core-api` y `communication-service` cargan su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones.
-- El frontend compila como SPA; falta el flujo OIDC y los módulos funcionales.
+- El frontend compila como SPA; faltan los módulos funcionales de inventario.

@@ -3,6 +3,14 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+const authzProxy = {
+	'/api/authz': {
+		target: 'http://localhost:8101',
+		changeOrigin: true,
+		rewrite: (path: string) => path.replace(/^\/api\/authz/, '')
+	}
+};
+
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
@@ -14,5 +22,11 @@ export default defineConfig({
 			},
 			adapter: adapter({ fallback: 'index.html' })
 		})
-	]
+	],
+	server: {
+		proxy: authzProxy
+	},
+	preview: {
+		proxy: authzProxy
+	}
 });

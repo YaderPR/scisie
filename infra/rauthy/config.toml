@@ -22,6 +22,10 @@ smtp_port = 1025
 smtp_from = "SCISIE <no-reply@scisie.local>"
 smtp_tls_mode = "danger-insecure"
 
+# Local: sin passkey obligatoria para el admin durante pruebas.
+[mfa]
+admin_force_mfa = false
+
 [server]
 scheme = "http"
 pub_url = "localhost:8100"
