@@ -12,6 +12,9 @@
 /backend/*.test
 /backend/*.out
 /backend/coverage/
+/backend/authz-service
+/backend/core-api
+/backend/communication-service
 
 # Node / SvelteKit
 node_modules/
