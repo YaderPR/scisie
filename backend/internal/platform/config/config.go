@@ -21,3 +21,21 @@ func String(key, fallback string) string {
 func Address(key, fallback string) string {
 	return String(key, fallback)
 }
+
+// RauthyConfig agrupa la configuración necesaria para conectarse al IdP Rauthy.
+type RauthyConfig struct {
+	Issuer   string
+	JWKSURL  string
+	ClientID string
+}
+
+// Rauth devuelve la configuración de Rauthy leída desde variables de entorno.
+// Si alguna variable no está definida, se usa un valor por defecto adecuado para
+// desarrollo local.
+func Rauth() RauthyConfig {
+	return RauthyConfig{
+		Issuer:   String("RAUTHY_ISSUER", "http://localhost:8100/auth/v1/"),
+		JWKSURL:  String("RAUTHY_JWKS_URL", "http://localhost:8100/auth/v1/oidc/certs"),
+		ClientID: String("RAUTHY_CLIENT_ID", "scisie-frontend"),
+	}
+}
