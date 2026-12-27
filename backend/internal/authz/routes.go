@@ -18,15 +18,20 @@ func RegisterRoutes(router *gin.Engine) {
 	auth.Use(AuthMiddleware())
 	{
 		auth.GET("/me", func(c *gin.Context) {
-			claims, exists := c.Get("claims")
-			if !exists {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "claims no disponibles"})
+			claims, ok := c.Get("claims")
+			if !ok {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "autenticación requerida"})
 				return
 			}
 
-			jwtClaims := claims.(*JWTClaims)
+			jwtClaims, ok := claims.(*JWTClaims)
+			if !ok || jwtClaims.Sub == "" {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "token sin identidad válida"})
+				return
+			}
+
 			c.JSON(http.StatusOK, gin.H{
-				"sub":  jwtClaims.Sub,
+				"sub":     jwtClaims.Sub,
 				"message": "usuario autenticado",
 			})
 		})

@@ -35,7 +35,7 @@ type RauthyConfig struct {
 func Rauth() RauthyConfig {
 	return RauthyConfig{
 		Issuer:   String("RAUTHY_ISSUER", "http://localhost:8100/auth/v1/"),
-		JWKSURL:  String("RAUTHY_JWKS_URL", "http://localhost:8100/auth/v1/.well-known/jwks.json"),
+		JWKSURL:  String("RAUTHY_JWKS_URL", "http://localhost:8100/auth/v1/oidc/certs"),
 		ClientID: String("RAUTHY_CLIENT_ID", "scisie-frontend"),
 	}
 }
