@@ -5,23 +5,19 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	platformauth "scisie/backend/internal/platform/auth"
 )
 
-// JWTClaims representa los claims básicos de un JWT que necesitamos extraer.
-// Se usará cuando se implemente la validación de firma contra JWKS de Rauthy.
-type JWTClaims struct {
-	Sub string `json:"sub"`
-	Exp int64  `json:"exp"`
-	Iat int64  `json:"iat"`
-}
+const claimsContextKey = "claims"
 
-// AuthMiddleware exige el header Authorization con esquema Bearer.
-// Mientras la validación de firma contra JWKS de Rauthy no esté implementada,
-// rechaza toda petición (fail-closed, RNF-20): nunca se acepta un token cuyos
-// claims no hayan sido verificados criptográficamente.
-func AuthMiddleware() gin.HandlerFunc {
+// AuthMiddleware exige el header Authorization con esquema Bearer y valida el
+// JWT contra el JWKS de Rauthy (firma, iss, aud, exp, nbf y sub). Cualquier
+// fallo se rechaza con 401 (fail-closed, RNF-20): nunca se acepta un token sin
+// haber verificado su firma y sus claims.
+func AuthMiddleware(validator *platformauth.Validator) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		authHeader := c.GetHeader("Authorization")
+		authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
 		if authHeader == "" {
 			abortUnauthorized(c, "header Authorization requerido")
 			return
@@ -33,8 +29,19 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Fail-closed hasta implementar la validación de firma con JWKS.
-		abortUnauthorized(c, "validación de JWT no implementada")
+		if validator == nil {
+			abortUnauthorized(c, "token inválido o expirado")
+			return
+		}
+
+		claims, err := validator.Validate(c.Request.Context(), fields[1])
+		if err != nil {
+			abortUnauthorized(c, "token inválido o expirado")
+			return
+		}
+
+		c.Set(claimsContextKey, claims)
+		c.Next()
 	}
 }
 

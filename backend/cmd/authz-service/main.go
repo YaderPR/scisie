@@ -3,7 +3,10 @@ package main
 import (
 	"os"
 
+	"github.com/gin-gonic/gin"
+
 	"scisie/backend/internal/authz"
+	platformauth "scisie/backend/internal/platform/auth"
 	"scisie/backend/internal/platform/config"
 	"scisie/backend/internal/platform/httpserver"
 	"scisie/backend/internal/platform/logging"
@@ -12,16 +15,27 @@ import (
 func main() {
 	logger := logging.New("authz-service")
 
-	// Cargar configuración de Rauthy (aún no se usa para validar firmas, pero
-	// deja la estructura lista para la siguiente rebanada).
 	rauthyConfig := config.Rauth()
-	logger.Info("configuración de Rauthy cargada",
+	validator, err := platformauth.NewValidator(platformauth.Config{
+		Issuer:   rauthyConfig.Issuer,
+		JWKSURL:  rauthyConfig.JWKSURL,
+		Audience: rauthyConfig.ClientID,
+	})
+	if err != nil {
+		logger.Error("configuración OIDC inválida", "error", err)
+		os.Exit(1)
+	}
+
+	logger.Info("validador JWT configurado",
 		"issuer", rauthyConfig.Issuer,
 		"jwks_url", rauthyConfig.JWKSURL,
-		"client_id", rauthyConfig.ClientID,
+		"audience", rauthyConfig.ClientID,
 	)
 
-	if err := httpserver.Run(config.Address("AUTHZ_ADDR", ":8101"), logger, authz.RegisterRoutes); err != nil {
+	register := func(router *gin.Engine) {
+		authz.RegisterRoutes(router, validator)
+	}
+	if err := httpserver.Run(config.Address("AUTHZ_ADDR", ":8101"), logger, register); err != nil {
 		logger.Error("el servicio terminó con error", "error", err)
 		os.Exit(1)
 	}
