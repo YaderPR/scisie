@@ -46,13 +46,21 @@ type catalogRepository interface {
 	updateResponsable(ctx context.Context, id string, input ResponsableInput, activo bool) (*Responsable, error)
 }
 
-// Service implementa las reglas de negocio de los catálogos del inventario.
+// coreRepository agrupa las operaciones de persistencia de catálogos y
+// equipos que necesita el servicio de core-api.
+type coreRepository interface {
+	catalogRepository
+	equipoRepository
+}
+
+// Service implementa las reglas de negocio de catálogos y equipos del
+// inventario.
 type Service struct {
-	repo   catalogRepository
+	repo   coreRepository
 	logger *slog.Logger
 }
 
-// NewService construye el servicio de catálogos con el pool de PostgreSQL.
+// NewService construye el servicio de core-api con el pool de PostgreSQL.
 func NewService(pool *pgxpool.Pool, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
@@ -60,7 +68,7 @@ func NewService(pool *pgxpool.Pool, logger *slog.Logger) *Service {
 	return &Service{repo: newRepository(pool), logger: logger}
 }
 
-func newServiceWithRepository(repo catalogRepository, logger *slog.Logger) *Service {
+func newServiceWithRepository(repo coreRepository, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}

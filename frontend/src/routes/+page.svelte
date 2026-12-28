@@ -21,6 +21,7 @@
 	const canManageUsers = $derived(Boolean(session?.permisos?.includes('usuarios.gestionar')));
 	const canManageRoles = $derived(Boolean(session?.permisos?.includes('roles.gestionar')));
 	const canManageCatalogs = $derived(Boolean(session?.permisos?.includes('catalogos.gestionar')));
+	const canViewEquipos = $derived(Boolean(session?.permisos?.includes('equipos.ver')));
 
 	onMount(() => {
 		void loadSession();
@@ -210,6 +211,23 @@
 					</div>
 				{/if}
 			</dl>
+
+			{#if canViewEquipos}
+				<div class="mt-6 rounded-lg border border-slate-200 p-4">
+					<h2 class="text-sm font-semibold tracking-wide text-slate-500 uppercase">Inventario</h2>
+					<p class="mt-2 text-sm text-slate-600">
+						Consulta el listado de equipos, su detalle y el historial de movimientos.
+					</p>
+					<div class="mt-3 flex flex-wrap gap-3">
+						<a
+							href="/equipos"
+							class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+						>
+							Ir a equipos
+						</a>
+					</div>
+				</div>
+			{/if}
 
 			{#if canManageUsers || canManageRoles || canManageCatalogs}
 				<div class="mt-6 rounded-lg border border-slate-200 p-4">

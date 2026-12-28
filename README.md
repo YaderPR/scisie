@@ -98,8 +98,17 @@ Además de la firma, cada petición comprueba que el usuario espejo esté activo
 | `GET /catalogos/responsables` | `catalogos.gestionar` o `equipos.ver` | Lista responsables con el nombre de su departamento |
 | `POST /catalogos/responsables` | `catalogos.gestionar` | Crea un responsable (`nombre_completo`, `cargo`, `departamento_id`) |
 | `PUT /catalogos/responsables/:id` | `catalogos.gestionar` | Edita un responsable o lo desactiva/reactiva |
+| `GET /equipos` | `equipos.ver` | Lista paginada con búsqueda (`q`), filtros (`categoria_id`, `estado`, `ubicacion_id`, `departamento_id`, `responsable_id`), `orden`/`direccion`, `pagina` y `por_pagina` |
+| `POST /equipos` | `equipos.crear` | Registra un equipo (código patrimonial único) |
+| `GET /equipos/:id` | `equipos.ver` | Detalle con nombres de catálogo y flags de actividad |
+| `PUT /equipos/:id` | `equipos.editar` | Edita el equipo; los cambios de estado, ubicación, departamento o responsable generan movimientos automáticos |
+| `POST /equipos/:id/baja` | `equipos.dar_baja` | Baja lógica con `{"confirmar": true}`; el equipo pasa a `dado_de_baja` y conserva su historial |
+| `POST /equipos/:id/observaciones` | `equipos.editar` | Agrega una nota al historial (`{"observaciones": "..."}`) sin modificar los datos del equipo |
+| `GET /equipos/:id/movimientos` | `equipos.ver` | Historial paginado, del más reciente al más antiguo, filtrable por `tipo`, `desde` y `hasta` |
 
-No existe ruta `DELETE`: las bajas son lógicas (`PUT` con `activo: false`), los registros desactivados se conservan y pueden reactivarse. Los duplicados sin distinguir mayúsculas responden `409`; los errores de validación, `400`; los identificadores inexistentes o mal formados, `404`. Un responsable solo puede crearse o reasignarse a un departamento activo; si su departamento actual fue desactivado después, puede seguir editándose o desactivándose sin cambiarlo.
+No existe ruta `DELETE`: las bajas son lógicas (`PUT` con `activo: false` en catálogos y la acción dedicada `POST /equipos/:id/baja` en equipos), los registros desactivados se conservan y pueden reactivarse. Los duplicados sin distinguir mayúsculas responden `409`; los errores de validación, `400`; los identificadores inexistentes o mal formados, `404`. Un responsable solo puede crearse o reasignarse a un departamento activo; si su departamento actual fue desactivado después, puede seguir editándose o desactivándose sin cambiarlo.
+
+En equipos rige la misma regla con los catálogos: se exige que existan y estén activos al crear el equipo o al reasignar un valor distinto, pero un equipo puede conservar una categoría, ubicación, departamento o responsable que se desactivara después. El historial (`core.movimientos`) es de solo inserción para `core_app` y guarda los valores como texto legible; un equipo `dado_de_baja` no admite edición ni observaciones (`409`) y su historial sigue consultable.
 
 ### Variables de entorno
 
@@ -179,7 +188,7 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `COMM_SMTP_FROM` | Remitente de correo | `SCISIE <no-reply@scisie.local>` |
 | `COMM_SMTP_TLS_MODE` | Modo TLS SMTP; en producción usar `starttls` o `tls` | `danger-insecure` |
 
-Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` usa PostgreSQL y MinIO; `core-api` usa PostgreSQL (migraciones del esquema `core` y catálogos), valida JWT contra el JWKS de Rauthy y consulta a `authz-service`; `communication-service` carga su configuración al iniciar, pero todavía no abre conexiones ni usa esos clientes.
+Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` usa PostgreSQL y MinIO; `core-api` usa PostgreSQL (migraciones del esquema `core`, catálogos y equipos), valida JWT contra el JWKS de Rauthy y consulta a `authz-service`; `communication-service` carga su configuración al iniciar, pero todavía no abre conexiones ni usa esos clientes.
 
 ## Frontend
 
@@ -262,8 +271,9 @@ La documentación del proyecto está en `../docs/`:
 - `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y es fail-closed ante cualquier fallo.
 - **Gestión de usuarios, roles y permisos:** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40).
 - **Avatar y «Mi perfil» (RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
-- **Base de `core-api` y catálogos (rebanada actual, RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
-- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), gestión de equipos, auditoría y módulos funcionales (inventario completo, notificaciones).
+- **Base de `core-api` y catálogos (RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
+- **Equipos e historial (rebanada actual, RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes/dashboard, alertas y `communication-service`.
 - `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
-- El frontend compila como SPA; faltan los módulos funcionales de equipos, seguimiento y reportes.
+- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes.

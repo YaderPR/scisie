@@ -414,3 +414,179 @@ export function updateResponsable(
 		jsonRequest('PUT', payload)
 	);
 }
+
+export type EquipoEstado = 'operativo' | 'en_reparacion' | 'en_almacen' | 'dado_de_baja';
+
+export const EQUIPO_ESTADOS: { value: EquipoEstado; label: string }[] = [
+	{ value: 'operativo', label: 'Operativo' },
+	{ value: 'en_reparacion', label: 'En reparación' },
+	{ value: 'en_almacen', label: 'En almacén' },
+	{ value: 'dado_de_baja', label: 'Dado de baja' }
+];
+
+export const ESTADO_LABELS: Record<EquipoEstado, string> = {
+	operativo: 'Operativo',
+	en_reparacion: 'En reparación',
+	en_almacen: 'En almacén',
+	dado_de_baja: 'Dado de baja'
+};
+
+export type MovimientoTipo = 'estado' | 'ubicacion' | 'responsable' | 'departamento' | 'observacion';
+
+export const MOVIMIENTO_TIPOS: { value: MovimientoTipo; label: string }[] = [
+	{ value: 'estado', label: 'Estado' },
+	{ value: 'ubicacion', label: 'Ubicación' },
+	{ value: 'responsable', label: 'Responsable' },
+	{ value: 'departamento', label: 'Departamento' },
+	{ value: 'observacion', label: 'Observación' }
+];
+
+export const TIPO_MOVIMIENTO_LABELS: Record<MovimientoTipo, string> = {
+	estado: 'Estado',
+	ubicacion: 'Ubicación',
+	responsable: 'Responsable',
+	departamento: 'Departamento',
+	observacion: 'Observación'
+};
+
+export interface Equipo {
+	id: string;
+	codigo_patrimonial: string;
+	nombre: string;
+	categoria_id: string;
+	categoria_nombre: string;
+	categoria_activa: boolean;
+	marca: string;
+	modelo: string;
+	estado: EquipoEstado;
+	ubicacion_id: string;
+	ubicacion_nombre: string;
+	ubicacion_edificio: string;
+	ubicacion_activa: boolean;
+	departamento_id: string;
+	departamento_nombre: string;
+	departamento_activo: boolean;
+	responsable_id: string;
+	responsable_nombre: string;
+	responsable_activo: boolean;
+	fecha_adquisicion: string;
+	fecha_fin_garantia: string;
+	fecha_proximo_mantenimiento: string;
+	observaciones: string;
+	ultimo_movimiento_en: string | null;
+	creado_por_sub: string;
+	actualizado_por_sub: string;
+	creado_en: string;
+	actualizado_en: string;
+}
+
+export interface EquipoPayload {
+	codigo_patrimonial: string;
+	nombre: string;
+	categoria_id: string;
+	marca: string;
+	modelo: string;
+	estado: EquipoEstado;
+	ubicacion_id: string;
+	departamento_id: string;
+	responsable_id: string;
+	fecha_adquisicion: string;
+	fecha_fin_garantia: string;
+	fecha_proximo_mantenimiento: string;
+	observaciones: string;
+}
+
+export interface EquipoListParams {
+	q?: string;
+	categoria_id?: string;
+	estado?: string;
+	ubicacion_id?: string;
+	departamento_id?: string;
+	responsable_id?: string;
+	orden?: string;
+	direccion?: 'asc' | 'desc';
+	pagina?: number;
+	por_pagina?: number;
+}
+
+export interface EquipoPage {
+	equipos: Equipo[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+}
+
+export interface Movimiento {
+	id: string;
+	equipo_id: string;
+	tipo: MovimientoTipo;
+	valor_anterior: string;
+	valor_nuevo: string;
+	observaciones: string;
+	usuario_sub: string;
+	creado_en: string;
+}
+
+export interface MovimientoListParams {
+	tipo?: string;
+	desde?: string;
+	hasta?: string;
+	pagina?: number;
+	por_pagina?: number;
+}
+
+export interface MovimientoPage {
+	movimientos: Movimiento[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+}
+
+function buildQuery(params: Record<string, string | number | undefined>): string {
+	const search = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) {
+		if (value === undefined) continue;
+		const text = String(value).trim();
+		if (text !== '') search.set(key, text);
+	}
+	const query = search.toString();
+	return query ? `?${query}` : '';
+}
+
+export function listEquipos(params: EquipoListParams = {}): Promise<EquipoPage> {
+	return coreFetch<EquipoPage>(`/equipos${buildQuery({ ...params })}`);
+}
+
+export function getEquipo(id: string): Promise<Equipo> {
+	return coreFetch<Equipo>(`/equipos/${encodeURIComponent(id)}`);
+}
+
+export function createEquipo(payload: EquipoPayload): Promise<Equipo> {
+	return coreFetch<Equipo>('/equipos', jsonRequest('POST', payload));
+}
+
+export function updateEquipo(id: string, payload: EquipoPayload): Promise<Equipo> {
+	return coreFetch<Equipo>(`/equipos/${encodeURIComponent(id)}`, jsonRequest('PUT', payload));
+}
+
+export function darDeBajaEquipo(id: string): Promise<Equipo> {
+	return coreFetch<Equipo>(`/equipos/${encodeURIComponent(id)}/baja`, jsonRequest('POST', { confirmar: true }));
+}
+
+export function agregarObservacionEquipo(id: string, observaciones: string): Promise<Movimiento> {
+	return coreFetch<Movimiento>(
+		`/equipos/${encodeURIComponent(id)}/observaciones`,
+		jsonRequest('POST', { observaciones })
+	);
+}
+
+export function listMovimientosEquipo(
+	id: string,
+	params: MovimientoListParams = {}
+): Promise<MovimientoPage> {
+	return coreFetch<MovimientoPage>(
+		`/equipos/${encodeURIComponent(id)}/movimientos${buildQuery({ ...params })}`
+	);
+}
