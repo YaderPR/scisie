@@ -2,45 +2,60 @@
 package authz
 
 import (
+	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	platformauth "scisie/backend/internal/platform/auth"
 )
 
-// RegisterRoutes registra las rutas propias de authz-service.
-func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator) {
+// RegisterRoutes registra las rutas propias de authz-service. Todas las rutas
+// salvo /health exigen JWT válido (401) y un usuario espejo activo (403/503);
+// los endpoints de administración exigen además el permiso correspondiente
+// (403).
+func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, service AuthzService, logger *slog.Logger) {
+	h := &handler{service: service, logger: logger}
+
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "authz-service"})
 	})
 
-	// Grupo de rutas protegidas por autenticación JWT.
+	authentication := []gin.HandlerFunc{
+		AuthMiddleware(validator),
+		IdentityMiddleware(service, logger),
+	}
+
 	auth := router.Group("/auth")
-	auth.Use(AuthMiddleware(validator))
+	auth.Use(authentication...)
 	{
-		auth.GET("/me", func(c *gin.Context) {
-			claims, ok := c.Get(claimsContextKey)
-			if !ok {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": "autenticación requerida"})
-				return
-			}
+		auth.GET("/me", h.me)
+	}
 
-			jwtClaims, ok := claims.(*platformauth.Claims)
-			if !ok || strings.TrimSpace(jwtClaims.Subject) == "" {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": "token sin identidad válida"})
-				return
-			}
+	// RF-04: gestión de usuarios. Solo accesible con usuarios.gestionar.
+	users := router.Group("/usuarios")
+	users.Use(authentication...)
+	users.Use(RequirePermission("usuarios.gestionar"))
+	{
+		users.GET("", h.listUsers)
+		users.POST("", h.createUser)
+		users.PUT("/:sub", h.updateUser)
+	}
 
-			response := gin.H{
-				"sub":     jwtClaims.Subject,
-				"message": "usuario autenticado",
-			}
-			if email := strings.TrimSpace(jwtClaims.Email); email != "" {
-				response["email"] = email
-			}
-			c.JSON(http.StatusOK, response)
-		})
+	// RF-39: roles y permisos. La lectura de roles sirve tanto al editor de
+	// usuarios como al de roles; las mutaciones exigen roles.gestionar.
+	roles := router.Group("/roles")
+	roles.Use(authentication...)
+	{
+		roles.GET("", RequireAnyPermission("usuarios.gestionar", "roles.gestionar"), h.listRoles)
+		roles.POST("", RequirePermission("roles.gestionar"), h.createRole)
+		roles.PUT("/:id", RequirePermission("roles.gestionar"), h.updateRole)
+	}
+
+	permissions := router.Group("/permisos")
+	permissions.Use(authentication...)
+	permissions.Use(RequirePermission("roles.gestionar"))
+	{
+		permissions.GET("", h.listPermissions)
 	}
 }
