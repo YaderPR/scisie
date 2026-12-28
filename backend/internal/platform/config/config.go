@@ -92,6 +92,40 @@ func AuthzDB() AuthzDBConfig {
 	}
 }
 
+// CoreDBConfig agrupa la configuración de la base de datos de core-api.
+// AppUser es el usuario limitado para las consultas; OwnerUser es el
+// propietario del esquema y solo se usa para aplicar migraciones goose.
+type CoreDBConfig struct {
+	Host          string
+	Port          string
+	Name          string
+	SSLMode       string
+	AppUser       string
+	AppPassword   string
+	OwnerUser     string
+	OwnerPassword string
+}
+
+// CoreDB lee la configuración PostgreSQL de core-api desde el entorno.
+func CoreDB() CoreDBConfig {
+	return CoreDBConfig{
+		Host:          String("CORE_DB_HOST", "localhost"),
+		Port:          String("CORE_DB_PORT", "5432"),
+		Name:          String("CORE_DB_NAME", "scisie"),
+		SSLMode:       String("CORE_DB_SSLMODE", "disable"),
+		AppUser:       String("CORE_DB_USER", "core_app"),
+		AppPassword:   String("CORE_DB_APP_PASSWORD", ""),
+		OwnerUser:     String("CORE_DB_OWNER_USER", "core_owner"),
+		OwnerPassword: String("CORE_DB_OWNER_PASSWORD", ""),
+	}
+}
+
+// AuthzURL devuelve la URL base interna de authz-service, usada por otros
+// servicios para resolver estado y permisos del usuario autenticado.
+func AuthzURL() string {
+	return String("AUTHZ_URL", "http://localhost:8101")
+}
+
 // Bool devuelve el valor booleano de una variable de entorno. Si no existe,
 // está vacía o no es un booleano válido, devuelve fallback.
 func Bool(key string, fallback bool) bool {

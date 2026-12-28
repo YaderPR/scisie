@@ -3,11 +3,16 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-const authzProxy = {
+const apiProxy = {
 	'/api/authz': {
 		target: 'http://localhost:8101',
 		changeOrigin: true,
 		rewrite: (path: string) => path.replace(/^\/api\/authz/, '')
+	},
+	'/api/core': {
+		target: 'http://localhost:8102',
+		changeOrigin: true,
+		rewrite: (path: string) => path.replace(/^\/api\/core/, '')
 	}
 };
 
@@ -24,9 +29,9 @@ export default defineConfig({
 		})
 	],
 	server: {
-		proxy: authzProxy
+		proxy: apiProxy
 	},
 	preview: {
-		proxy: authzProxy
+		proxy: apiProxy
 	}
 });

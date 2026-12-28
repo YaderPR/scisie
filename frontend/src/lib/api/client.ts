@@ -1,6 +1,7 @@
 import { clearLocalSession, getAccessToken } from '../auth/oidc';
 
 const API_BASE = (import.meta.env.VITE_AUTHZ_API_BASE?.trim() || '/api/authz').replace(/\/+$/, '');
+const CORE_API_BASE = (import.meta.env.VITE_CORE_API_BASE?.trim() || '/api/core').replace(/\/+$/, '');
 
 export class ApiError extends Error {
 	constructor(
@@ -86,6 +87,85 @@ export interface UpdateRolePayload extends CreateRolePayload {
 	activo: boolean;
 }
 
+export interface Categoria {
+	id: string;
+	nombre: string;
+	descripcion: string;
+	activo: boolean;
+	creado_en?: string;
+	actualizado_en?: string;
+}
+
+export interface CategoriaPayload {
+	nombre: string;
+	descripcion: string;
+}
+
+export interface CategoriaUpdatePayload extends CategoriaPayload {
+	activo: boolean;
+}
+
+export interface Ubicacion {
+	id: string;
+	nombre: string;
+	edificio: string;
+	piso: string;
+	descripcion: string;
+	activo: boolean;
+	creado_en?: string;
+	actualizado_en?: string;
+}
+
+export interface UbicacionPayload {
+	nombre: string;
+	edificio: string;
+	piso: string;
+	descripcion: string;
+}
+
+export interface UbicacionUpdatePayload extends UbicacionPayload {
+	activo: boolean;
+}
+
+export interface Departamento {
+	id: string;
+	nombre: string;
+	descripcion: string;
+	activo: boolean;
+	creado_en?: string;
+	actualizado_en?: string;
+}
+
+export interface DepartamentoPayload {
+	nombre: string;
+	descripcion: string;
+}
+
+export interface DepartamentoUpdatePayload extends DepartamentoPayload {
+	activo: boolean;
+}
+
+export interface Responsable {
+	id: string;
+	nombre_completo: string;
+	cargo: string;
+	departamento_id: string;
+	departamento_nombre: string;
+	activo: boolean;
+	creado_en?: string;
+	actualizado_en?: string;
+}
+
+export interface ResponsablePayload {
+	nombre_completo: string;
+	cargo: string;
+	departamento_id: string;
+}
+
+export interface ResponsableUpdatePayload extends ResponsablePayload {
+	activo: boolean;
+}
+
 async function readErrorMessage(response: Response, fallback: string): Promise<string> {
 	try {
 		const body: unknown = await response.json();
@@ -116,7 +196,18 @@ function jsonRequest(method: string, body: unknown): RequestInit {
 // el token y traduce los errores HTTP a ApiError conservando el mensaje del
 // servidor (por ejemplo, la explicación de RF-40 al intentar dejar la
 // instalación sin administradores activos).
-async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+interface ServiceRequestOptions {
+	base?: string;
+	serviceLabel?: string;
+}
+
+async function authorizedFetch(
+	path: string,
+	init: RequestInit = {},
+	options: ServiceRequestOptions = {}
+): Promise<Response> {
+	const base = options.base ?? API_BASE;
+	const serviceLabel = options.serviceLabel ?? 'servicio de autenticación';
 	const token = await getAccessToken();
 	if (!token) {
 		throw new ApiError(401, 'La sesión no está disponible');
@@ -130,9 +221,9 @@ async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Re
 
 	let response: Response;
 	try {
-		response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+		response = await fetch(`${base}${path}`, { ...init, headers });
 	} catch {
-		throw new ApiError(0, 'No se pudo conectar con el servicio de autenticación');
+		throw new ApiError(0, `No se pudo conectar con el ${serviceLabel}`);
 	}
 
 	if (response.status === 401) {
@@ -145,15 +236,19 @@ async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Re
 		const fallback =
 			response.status === 403
 				? 'No tienes permiso para realizar esta acción'
-				: 'El servicio de autenticación respondió con un error';
+				: `El ${serviceLabel} respondió con un error`;
 		throw new ApiError(response.status, await readErrorMessage(response, fallback));
 	}
 
 	return response;
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-	const response = await authorizedFetch(path, init);
+export async function apiFetch<T>(
+	path: string,
+	init: RequestInit = {},
+	options: ServiceRequestOptions = {}
+): Promise<T> {
+	const response = await authorizedFetch(path, init, options);
 
 	if (response.status === 204) {
 		return undefined as T;
@@ -239,4 +334,83 @@ export function fetchOwnAvatarBlob(): Promise<Blob> {
 
 export function fetchUserAvatarBlob(sub: string): Promise<Blob> {
 	return apiFetchBlob(`/usuarios/${encodeURIComponent(sub)}/avatar`);
+}
+
+const CORE_OPTIONS: ServiceRequestOptions = {
+	base: CORE_API_BASE,
+	serviceLabel: 'servicio de catálogos'
+};
+
+function coreFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+	return apiFetch<T>(path, init, CORE_OPTIONS);
+}
+
+export async function listCategorias(): Promise<Categoria[]> {
+	const data = await coreFetch<{ categorias: Categoria[] }>('/catalogos/categorias');
+	return data.categorias ?? [];
+}
+
+export function createCategoria(payload: CategoriaPayload): Promise<Categoria> {
+	return coreFetch<Categoria>('/catalogos/categorias', jsonRequest('POST', payload));
+}
+
+export function updateCategoria(id: string, payload: CategoriaUpdatePayload): Promise<Categoria> {
+	return coreFetch<Categoria>(
+		`/catalogos/categorias/${encodeURIComponent(id)}`,
+		jsonRequest('PUT', payload)
+	);
+}
+
+export async function listUbicaciones(): Promise<Ubicacion[]> {
+	const data = await coreFetch<{ ubicaciones: Ubicacion[] }>('/catalogos/ubicaciones');
+	return data.ubicaciones ?? [];
+}
+
+export function createUbicacion(payload: UbicacionPayload): Promise<Ubicacion> {
+	return coreFetch<Ubicacion>('/catalogos/ubicaciones', jsonRequest('POST', payload));
+}
+
+export function updateUbicacion(id: string, payload: UbicacionUpdatePayload): Promise<Ubicacion> {
+	return coreFetch<Ubicacion>(
+		`/catalogos/ubicaciones/${encodeURIComponent(id)}`,
+		jsonRequest('PUT', payload)
+	);
+}
+
+export async function listDepartamentos(): Promise<Departamento[]> {
+	const data = await coreFetch<{ departamentos: Departamento[] }>('/catalogos/departamentos');
+	return data.departamentos ?? [];
+}
+
+export function createDepartamento(payload: DepartamentoPayload): Promise<Departamento> {
+	return coreFetch<Departamento>('/catalogos/departamentos', jsonRequest('POST', payload));
+}
+
+export function updateDepartamento(
+	id: string,
+	payload: DepartamentoUpdatePayload
+): Promise<Departamento> {
+	return coreFetch<Departamento>(
+		`/catalogos/departamentos/${encodeURIComponent(id)}`,
+		jsonRequest('PUT', payload)
+	);
+}
+
+export async function listResponsables(): Promise<Responsable[]> {
+	const data = await coreFetch<{ responsables: Responsable[] }>('/catalogos/responsables');
+	return data.responsables ?? [];
+}
+
+export function createResponsable(payload: ResponsablePayload): Promise<Responsable> {
+	return coreFetch<Responsable>('/catalogos/responsables', jsonRequest('POST', payload));
+}
+
+export function updateResponsable(
+	id: string,
+	payload: ResponsableUpdatePayload
+): Promise<Responsable> {
+	return coreFetch<Responsable>(
+		`/catalogos/responsables/${encodeURIComponent(id)}`,
+		jsonRequest('PUT', payload)
+	);
 }
