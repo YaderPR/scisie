@@ -40,6 +40,11 @@ func isUniqueViolation(err error, constraint string) bool {
 	return constraint == "" || pgErr.ConstraintName == constraint
 }
 
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
+
 // ensureUser sincroniza el espejo local del usuario autenticado. Si el sub aún
 // no existe, crea el registro con los claims del JWT y le asigna el rol
 // administrador (solo si coincide con el correo inicial configurado) o, por
@@ -103,17 +108,29 @@ func (r *repository) ensureUser(ctx context.Context, sub, email, nombre, initial
 
 func loadIdentity(ctx context.Context, q querier, sub string) (*Identity, error) {
 	identity := &Identity{Roles: []RoleRef{}, Permisos: []string{}, permissionSet: map[string]struct{}{}}
+	var (
+		avatarMime    sql.NullString
+		avatarSize    sql.NullInt64
+		avatarHash    sql.NullString
+		avatarUpdated sql.NullTime
+	)
 	err := q.QueryRow(ctx, `
-		SELECT sub::text, email, nombre, estado
-		FROM authz.usuarios
-		WHERE sub = $1
-	`, sub).Scan(&identity.Sub, &identity.Email, &identity.Nombre, &identity.Estado)
+		SELECT u.sub::text, u.email, u.nombre, u.estado,
+		       a.mime, a.tamano_bytes, a.sha256, a.actualizado_en
+		FROM authz.usuarios u
+		LEFT JOIN authz.avatares a ON a.usuario_sub = u.sub
+		WHERE u.sub = $1
+	`, sub).Scan(
+		&identity.Sub, &identity.Email, &identity.Nombre, &identity.Estado,
+		&avatarMime, &avatarSize, &avatarHash, &avatarUpdated,
+	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
+	identity.Avatar = nullableAvatar(avatarMime, avatarSize, avatarHash, avatarUpdated)
 
 	roles, err := queryRoleRefs(ctx, q, sub)
 	if err != nil {
@@ -177,14 +194,24 @@ func queryRoleRefs(ctx context.Context, q querier, sub string) ([]RoleRef, error
 
 func loadUser(ctx context.Context, q querier, sub string) (*User, error) {
 	user := &User{Roles: []RoleRef{}}
-	var desactivado sql.NullTime
+	var (
+		desactivado  sql.NullTime
+		avatarMime   sql.NullString
+		avatarSize   sql.NullInt64
+		avatarHash   sql.NullString
+		avatarUpdate sql.NullTime
+	)
 	err := q.QueryRow(ctx, `
-		SELECT sub::text, email, nombre, estado, desactivado_en, creado_en, actualizado_en
-		FROM authz.usuarios
-		WHERE sub = $1
+		SELECT u.sub::text, u.email, u.nombre, u.estado, u.desactivado_en,
+		       u.creado_en, u.actualizado_en,
+		       a.mime, a.tamano_bytes, a.sha256, a.actualizado_en
+		FROM authz.usuarios u
+		LEFT JOIN authz.avatares a ON a.usuario_sub = u.sub
+		WHERE u.sub = $1
 	`, sub).Scan(
 		&user.Sub, &user.Email, &user.Nombre, &user.Estado,
 		&desactivado, &user.CreadoEn, &user.ActualizadoEn,
+		&avatarMime, &avatarSize, &avatarHash, &avatarUpdate,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -196,6 +223,7 @@ func loadUser(ctx context.Context, q querier, sub string) (*User, error) {
 		t := desactivado.Time
 		user.DesactivadoEn = &t
 	}
+	user.Avatar = nullableAvatar(avatarMime, avatarSize, avatarHash, avatarUpdate)
 	roles, err := queryRoleRefs(ctx, q, sub)
 	if err != nil {
 		return nil, err
@@ -204,12 +232,26 @@ func loadUser(ctx context.Context, q querier, sub string) (*User, error) {
 	return user, nil
 }
 
+func nullableAvatar(mime sql.NullString, size sql.NullInt64, hash sql.NullString, updated sql.NullTime) *Avatar {
+	if !mime.Valid || !size.Valid || !hash.Valid || !updated.Valid {
+		return nil
+	}
+	return &Avatar{
+		Mime:          mime.String,
+		TamanoBytes:   int(size.Int64),
+		Sha256:        hash.String,
+		ActualizadoEn: updated.Time,
+	}
+}
+
 func (r *repository) listUsers(ctx context.Context) ([]User, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT u.sub::text, u.email, u.nombre, u.estado, u.desactivado_en,
 		       u.creado_en, u.actualizado_en,
+		       a.mime, a.tamano_bytes, a.sha256, a.actualizado_en,
 		       r.id::text, r.nombre, r.activo
 		FROM authz.usuarios u
+		LEFT JOIN authz.avatares a ON a.usuario_sub = u.sub
 		LEFT JOIN authz.usuario_roles ur ON ur.usuario_sub = u.sub
 		LEFT JOIN authz.roles r ON r.id = ur.rol_id
 		ORDER BY lower(u.nombre), lower(u.email), r.nombre
@@ -223,15 +265,20 @@ func (r *repository) listUsers(ctx context.Context) ([]User, error) {
 	indexBySub := map[string]int{}
 	for rows.Next() {
 		var (
-			user        User
-			desactivado sql.NullTime
-			roleID      sql.NullString
-			roleName    sql.NullString
-			roleActivo  sql.NullBool
+			user         User
+			desactivado  sql.NullTime
+			avatarMime   sql.NullString
+			avatarSize   sql.NullInt64
+			avatarHash   sql.NullString
+			avatarUpdate sql.NullTime
+			roleID       sql.NullString
+			roleName     sql.NullString
+			roleActivo   sql.NullBool
 		)
 		if err := rows.Scan(
 			&user.Sub, &user.Email, &user.Nombre, &user.Estado, &desactivado,
 			&user.CreadoEn, &user.ActualizadoEn,
+			&avatarMime, &avatarSize, &avatarHash, &avatarUpdate,
 			&roleID, &roleName, &roleActivo,
 		); err != nil {
 			return nil, err
@@ -240,6 +287,7 @@ func (r *repository) listUsers(ctx context.Context) ([]User, error) {
 			t := desactivado.Time
 			user.DesactivadoEn = &t
 		}
+		user.Avatar = nullableAvatar(avatarMime, avatarSize, avatarHash, avatarUpdate)
 		user.Roles = []RoleRef{}
 
 		idx, ok := indexBySub[user.Sub]
@@ -586,4 +634,93 @@ func roleNameTaken(ctx context.Context, q querier, name, excludeID string) (bool
 		)
 	`, name, excludeID).Scan(&exists)
 	return exists, err
+}
+
+func (r *repository) userExists(ctx context.Context, sub string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM authz.usuarios WHERE sub = $1)
+	`, sub).Scan(&exists)
+	return exists, err
+}
+
+// getAvatar devuelve los metadatos del avatar de un usuario y la clave del
+// objeto en MinIO. Si el usuario no tiene avatar devuelve ErrAvatarNotFound.
+func (r *repository) getAvatar(ctx context.Context, sub string) (*Avatar, string, error) {
+	var (
+		avatar    Avatar
+		objectKey string
+	)
+	err := r.pool.QueryRow(ctx, `
+		SELECT objeto_clave, mime, tamano_bytes, sha256, actualizado_en
+		FROM authz.avatares
+		WHERE usuario_sub = $1
+	`, sub).Scan(
+		&objectKey, &avatar.Mime, &avatar.TamanoBytes, &avatar.Sha256, &avatar.ActualizadoEn,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", ErrAvatarNotFound
+		}
+		return nil, "", err
+	}
+	return &avatar, objectKey, nil
+}
+
+// replaceAvatar inserta o actualiza los metadatos del avatar dentro de una
+// transacción y devuelve los metadatos nuevos junto con la clave del objeto
+// anterior (vacía si no había avatar). El objeto nuevo ya debe existir en
+// MinIO; el llamador elimina el objeto anterior después de confirmar.
+func (r *repository) replaceAvatar(ctx context.Context, sub, objectKey, mime string, size int, sha256Hex string) (*Avatar, string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM authz.usuarios WHERE sub = $1)
+	`, sub).Scan(&exists); err != nil {
+		return nil, "", err
+	}
+	if !exists {
+		return nil, "", ErrNotFound
+	}
+
+	var oldKey sql.NullString
+	err = tx.QueryRow(ctx, `
+		SELECT objeto_clave
+		FROM authz.avatares
+		WHERE usuario_sub = $1
+		FOR UPDATE
+	`, sub).Scan(&oldKey)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", err
+	}
+
+	var avatar Avatar
+	err = tx.QueryRow(ctx, `
+		INSERT INTO authz.avatares (usuario_sub, objeto_clave, mime, tamano_bytes, sha256, actualizado_en)
+		VALUES ($1, $2, $3, $4, $5, now())
+		ON CONFLICT (usuario_sub) DO UPDATE
+		SET objeto_clave = EXCLUDED.objeto_clave,
+		    mime = EXCLUDED.mime,
+		    tamano_bytes = EXCLUDED.tamano_bytes,
+		    sha256 = EXCLUDED.sha256,
+		    actualizado_en = now()
+		RETURNING mime, tamano_bytes, sha256, actualizado_en
+	`, sub, objectKey, mime, size, sha256Hex).Scan(
+		&avatar.Mime, &avatar.TamanoBytes, &avatar.Sha256, &avatar.ActualizadoEn,
+	)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			return nil, "", ErrNotFound
+		}
+		return nil, "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, "", err
+	}
+	return &avatar, oldKey.String, nil
 }

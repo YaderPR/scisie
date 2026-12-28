@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AdminHeader from '../../../lib/components/AdminHeader.svelte';
+	import AppHeader from '../../../lib/components/AppHeader.svelte';
+	import Avatar from '../../../lib/components/Avatar.svelte';
 	import {
 		ApiError,
 		createUser,
 		listRoles,
 		listUsers,
 		updateUser,
+		uploadUserAvatar,
 		type CurrentUserResponse,
 		type Role,
 		type User
@@ -33,6 +35,11 @@
 	let confirmDeactivate = $state(false);
 	let submitting = $state(false);
 	let formError = $state('');
+	let avatarUploading = $state(false);
+	let avatarError = $state('');
+
+	const MAX_AVATAR_BYTES = 512 * 1024;
+	const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 	const activeRoles = $derived(roles.filter((role) => role.activo));
 	const needsDeactivateConfirm = $derived(
@@ -90,6 +97,7 @@
 		formActivo = true;
 		confirmDeactivate = false;
 		formError = '';
+		avatarError = '';
 		successMessage = '';
 		formOpen = true;
 	}
@@ -103,15 +111,53 @@
 		formActivo = user.estado === 'activo';
 		confirmDeactivate = false;
 		formError = '';
+		avatarError = '';
 		successMessage = '';
 		formOpen = true;
 	}
 
 	function closeForm() {
-		if (submitting) return;
+		if (submitting || avatarUploading) return;
 		formOpen = false;
 		editing = null;
 		formError = '';
+		avatarError = '';
+	}
+
+	async function handleAdminAvatarChange(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !editing) return;
+
+		avatarError = '';
+		successMessage = '';
+		if (file.size > MAX_AVATAR_BYTES) {
+			avatarError = 'El avatar no puede superar 512 KB.';
+			return;
+		}
+		if (!AVATAR_TYPES.includes(file.type)) {
+			avatarError = 'El avatar debe ser una imagen PNG, JPEG o WebP.';
+			return;
+		}
+
+		const target = editing;
+		avatarUploading = true;
+		try {
+			const updated = await uploadUserAvatar(target.sub, file);
+			editing = { ...target, avatar: updated };
+			users = await listUsers();
+			successMessage = `Avatar de «${target.nombre}» actualizado.`;
+		} catch (error) {
+			if (!(await handleSubmitError(error))) {
+				avatarError =
+					error instanceof Error
+						? error.message
+						: 'No se pudo actualizar el avatar. Inténtalo de nuevo.';
+			}
+		} finally {
+			avatarUploading = false;
+		}
 	}
 
 	async function handleSubmit(event: SubmitEvent) {
@@ -197,7 +243,7 @@
 
 <div class="min-h-screen bg-slate-100">
 	{#if session && status !== 'loading'}
-		<AdminHeader {session} current="usuarios" />
+		<AppHeader {session} current="usuarios" />
 	{/if}
 
 	<main class="mx-auto max-w-6xl px-6 py-8">
@@ -286,6 +332,44 @@
 							>
 								{formError}
 							</p>
+						{/if}
+
+						{#if editing}
+							<div class="rounded-lg border border-slate-200 bg-white p-4">
+								<h3 class="text-sm font-semibold text-slate-900">Avatar del usuario</h3>
+								<div class="mt-3 flex flex-wrap items-center gap-4">
+									<Avatar
+										avatar={editing.avatar}
+										sub={editing.sub}
+										name={editing.nombre}
+										alt={`Avatar de ${editing.nombre}`}
+										size="lg"
+									/>
+									<div class="min-w-[220px] flex-1">
+										<label for="admin-avatar" class="block text-sm font-medium text-slate-700">
+											Reemplazar avatar
+										</label>
+										<input
+											id="admin-avatar"
+											type="file"
+											accept="image/png,image/jpeg,image/webp"
+											onchange={handleAdminAvatarChange}
+											disabled={avatarUploading}
+											class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-700 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-sky-800 disabled:opacity-60"
+										/>
+										<p class="mt-1 text-xs text-slate-500">
+											PNG, JPEG o WebP; máximo 512 KB. El servidor valida el contenido real del
+											archivo y rechaza SVG u otro contenido activo.
+										</p>
+										{#if avatarUploading}
+											<p class="mt-1 text-sm text-slate-600">Subiendo avatar…</p>
+										{/if}
+										{#if avatarError}
+											<p role="alert" class="mt-1 text-sm text-red-700">{avatarError}</p>
+										{/if}
+									</div>
+								</div>
+							</div>
 						{/if}
 
 						<div class="grid gap-4 sm:grid-cols-2">
@@ -430,10 +514,21 @@
 							{#each users as user (user.sub)}
 								<tr class="border-b border-slate-100 align-top">
 									<td class="px-3 py-3">
-										<span class="font-medium text-slate-900">{user.nombre}</span>
-										<span class="mt-1 block font-mono text-xs break-all text-slate-400"
-											>{user.sub}</span
-										>
+										<div class="flex items-center gap-3">
+											<Avatar
+												avatar={user.avatar}
+												sub={user.sub}
+												name={user.nombre}
+												alt={`Avatar de ${user.nombre}`}
+												size="sm"
+											/>
+											<div class="min-w-0">
+												<span class="font-medium text-slate-900">{user.nombre}</span>
+												<span class="mt-1 block font-mono text-xs break-all text-slate-400"
+													>{user.sub}</span
+												>
+											</div>
+										</div>
 									</td>
 									<td class="px-3 py-3 break-all text-slate-700">{user.email}</td>
 									<td class="px-3 py-3">

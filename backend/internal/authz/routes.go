@@ -30,6 +30,8 @@ func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, servi
 	auth.Use(authentication...)
 	{
 		auth.GET("/me", h.me)
+		auth.GET("/me/avatar", h.getOwnAvatar)
+		auth.PUT("/me/avatar", h.updateOwnAvatar)
 	}
 
 	// RF-04: gestión de usuarios. Solo accesible con usuarios.gestionar.
@@ -40,6 +42,8 @@ func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, servi
 		users.GET("", h.listUsers)
 		users.POST("", h.createUser)
 		users.PUT("/:sub", h.updateUser)
+		users.GET("/:sub/avatar", h.getUserAvatar)
+		users.PUT("/:sub/avatar", h.updateUserAvatar)
 	}
 
 	// RF-39: roles y permisos. La lectura de roles sirve tanto al editor de

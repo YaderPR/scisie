@@ -2,11 +2,12 @@
 	import { goto } from '$app/navigation';
 	import type { CurrentUserResponse } from '../api/client';
 	import { clearLocalSession, signOut } from '../auth/oidc';
+	import Avatar from './Avatar.svelte';
 
 	let {
 		session,
 		current
-	}: { session: CurrentUserResponse; current: 'usuarios' | 'roles' } = $props();
+	}: { session: CurrentUserResponse; current: 'perfil' | 'usuarios' | 'roles' } = $props();
 
 	let loggingOut = $state(false);
 
@@ -28,7 +29,16 @@
 	<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
 		<div class="flex flex-wrap items-center gap-4">
 			<a href="/" class="text-sm font-semibold text-sky-700 hover:text-sky-900">← SCISIE</a>
-			<nav aria-label="Administración" class="flex flex-wrap items-center gap-2">
+			<nav aria-label="Navegación principal" class="flex flex-wrap items-center gap-2">
+				<a
+					href="/perfil"
+					aria-current={current === 'perfil' ? 'page' : undefined}
+					class="rounded-lg px-3 py-1.5 text-sm font-medium {current === 'perfil'
+						? 'bg-sky-700 text-white'
+						: 'text-slate-700 hover:bg-slate-100'}"
+				>
+					Mi perfil
+				</a>
 				{#if canManageUsers}
 					<a
 						href="/admin/usuarios"
@@ -55,6 +65,7 @@
 		</div>
 
 		<div class="flex flex-wrap items-center gap-3">
+			<Avatar avatar={session.avatar} own name={session.nombre} size="sm" />
 			<div class="text-right">
 				<p class="text-sm font-medium text-slate-900">{session.nombre || 'Usuario'}</p>
 				<p class="text-xs text-slate-500">{session.email}</p>

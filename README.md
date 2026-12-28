@@ -50,15 +50,19 @@ curl http://localhost:8101/health
 # {"service":"authz-service","status":"ok"}
 ```
 
-`authz-service` valida los access tokens JWT de Rauthy contra su JWKS, mantiene un espejo local de usuarios (`authz.usuarios`) y gestiona usuarios, roles y permisos. Todas las rutas salvo `/health` exigen un JWT válido (`Authorization: Bearer <token>`) y un usuario espejo activo; los endpoints de administración exigen además el permiso correspondiente:
+`authz-service` valida los access tokens JWT de Rauthy contra su JWKS, mantiene un espejo local de usuarios (`authz.usuarios`) y gestiona usuarios, roles, permisos y avatares. Todas las rutas salvo `/health` exigen un JWT válido (`Authorization: Bearer <token>`) y un usuario espejo activo; los endpoints de administración exigen además el permiso correspondiente:
 
 | Método y ruta | Permiso | Descripción |
 |---------------|---------|-------------|
 | `GET /health` | público | Estado del servicio |
-| `GET /auth/me` | usuario activo | Identidad, estado, roles y permisos efectivos del usuario autenticado |
+| `GET /auth/me` | usuario activo | Identidad, estado, avatar (metadatos), roles y permisos efectivos del usuario autenticado |
+| `GET /auth/me/avatar` | usuario activo | Descarga el binario del avatar propio con `Content-Type` validado y `nosniff` |
+| `PUT /auth/me/avatar` | usuario activo | Sube o reemplaza el avatar propio (`multipart/form-data`, campo `avatar`; PNG/JPEG/WebP ≤ 512 KB) |
 | `GET /usuarios` | `usuarios.gestionar` | Lista el espejo local de usuarios |
 | `POST /usuarios` | `usuarios.gestionar` | Crea la identidad en Rauthy y el espejo local (envía correo de primer acceso) |
 | `PUT /usuarios/:sub` | `usuarios.gestionar` | Edita datos, roles y estado (activo/inactivo) de un usuario |
+| `GET /usuarios/:sub/avatar` | `usuarios.gestionar` | Descarga el avatar de cualquier usuario |
+| `PUT /usuarios/:sub/avatar` | `usuarios.gestionar` | Sube o reemplaza el avatar de cualquier usuario |
 | `GET /roles` | `usuarios.gestionar` o `roles.gestionar` | Lista roles con sus permisos |
 | `POST /roles` | `roles.gestionar` | Crea un rol personalizado |
 | `PUT /roles/:id` | `roles.gestionar` | Edita un rol (nombre, descripción, permisos, activo) |
@@ -100,8 +104,14 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `AUTHZ_DB_NAME` | Base de datos | `scisie` |
 | `AUTHZ_DB_SSLMODE` | Modo SSL de PostgreSQL | `disable` |
 | `AUTHZ_INITIAL_ADMIN_EMAIL` | Correo que recibe el rol `administrador` al sincronizarse por primera vez | usa `RAUTHY_ADMIN_EMAIL`; si no, `admin@scisie.local` |
+| `AUTHZ_S3_ENDPOINT` | Endpoint de MinIO/S3 | `http://localhost:9000` |
+| `AUTHZ_S3_REGION` | Región S3 | `us-east-1` |
+| `AUTHZ_S3_ACCESS_KEY` | Access key de MinIO para `authz-service` (en `.env`), limitada al bucket `avatars` | sin valor por defecto |
+| `AUTHZ_S3_SECRET_KEY` | Secret key de MinIO para `authz-service` (en `.env`) | sin valor por defecto |
+| `AUTHZ_S3_BUCKET` | Bucket privado de avatares | `avatars` |
+| `AUTHZ_S3_USE_PATH_STYLE` | Usar path-style (MinIO) | `true` |
 
-> `authz-service` aplica las migraciones del esquema `authz` con `goose` al arrancar usando `AUTHZ_DB_OWNER_USER`; el resto de consultas usa `AUTHZ_DB_USER` (permisos mínimos). Si falta `RAUTHY_API_KEY` o las credenciales de base de datos, el servicio no arranca (falla al inicio, no en caliente).
+> `authz-service` aplica las migraciones del esquema `authz` con `goose` al arrancar usando `AUTHZ_DB_OWNER_USER`; el resto de consultas usa `AUTHZ_DB_USER` (permisos mínimos). Si falta `RAUTHY_API_KEY`, las credenciales de base de datos o las de MinIO, el servicio no arranca (falla al inicio, no en caliente). Los avatares se validan por contenido real (firma y decodificación PNG/JPEG/WebP; se rechazan SVG y contenido activo), se guardan en MinIO y solo sus metadatos viven en `authz.avatares`; el navegador nunca recibe credenciales ni URLs directas a MinIO (RNF-23, RNF-24).
 
 **`core-api`**
 
@@ -143,7 +153,7 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `COMM_SMTP_FROM` | Remitente de correo | `SCISIE <no-reply@scisie.local>` |
 | `COMM_SMTP_TLS_MODE` | Modo TLS SMTP; en producción usar `starttls` o `tls` | `danger-insecure` |
 
-Las dependencias (PostgreSQL, MinIO, NATS y SMTP) ya están disponibles en Docker Compose; los servicios cargan su configuración al iniciar, pero todavía no abren conexiones ni usan esos clientes.
+Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` ya usa PostgreSQL y MinIO; `core-api` y `communication-service` cargan su configuración al iniciar, pero todavía no abren conexiones ni usan esos clientes.
 
 ## Frontend
 
@@ -190,7 +200,7 @@ Flujo resumido:
 
 1. `/` sin sesión redirige a `/login`; el botón de login navega al `authorize` de Rauthy con PKCE.
 2. Rauthy autentica y devuelve el código a `/auth/callback`; la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
-3. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde `sub`/`email`.
+3. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
 4. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
 5. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
 
@@ -223,8 +233,9 @@ La documentación del proyecto está en `../docs/`:
 - Los tres servicios compilan, se ejecutan por separado y responden a `/health`.
 - La infraestructura local (PostgreSQL, MinIO, NATS, Mailpit y Rauthy) está definida en `docker-compose.yml`.
 - `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y es fail-closed ante cualquier fallo.
-- **Gestión de usuarios, roles y permisos (rebanada actual):** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40). Verificado con pruebas unitarias y un E2E real con Chrome headless (alta/edición/desactivación, correo de primer acceso, 403 a no administrador y a usuario desactivado, RF-40).
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
-- Pendiente para siguientes rebanadas: avatares ("Mi perfil"), refresh token con rotación y módulos funcionales (inventario, notificaciones).
+- **Gestión de usuarios, roles y permisos:** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40).
+- **Avatar y «Mi perfil» (rebanada actual, RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- Pendiente para siguientes rebanadas: refresh token con rotación y módulos funcionales (inventario, notificaciones).
 - `core-api` y `communication-service` cargan su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones.
 - El frontend compila como SPA; faltan los módulos funcionales de inventario.

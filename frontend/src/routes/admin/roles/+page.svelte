@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AdminHeader from '../../../lib/components/AdminHeader.svelte';
+	import AppHeader from '../../../lib/components/AppHeader.svelte';
 	import {
 		ApiError,
 		createRole,
@@ -202,7 +202,7 @@
 
 <div class="min-h-screen bg-slate-100">
 	{#if session && status !== 'loading'}
-		<AdminHeader {session} current="roles" />
+		<AppHeader {session} current="roles" />
 	{/if}
 
 	<main class="mx-auto max-w-6xl px-6 py-8">

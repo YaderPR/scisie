@@ -15,7 +15,10 @@ import (
 	"scisie/backend/internal/platform/rauthy"
 )
 
-const rauthyCompensationTimeout = 5 * time.Second
+const (
+	rauthyCompensationTimeout = 5 * time.Second
+	avatarCleanupTimeout      = 5 * time.Second
+)
 
 // ErrInvalidIdentity indica que el token autenticado no trae un sub/correo
 // utilizables para sincronizar el espejo local.
@@ -28,25 +31,39 @@ type RauthyAdmin interface {
 	DeleteUser(ctx context.Context, id string) error
 }
 
+// avatarRepository es el subconjunto del repositorio que usa la lógica de
+// avatares; permite probar el servicio con un doble sin PostgreSQL.
+type avatarRepository interface {
+	userExists(ctx context.Context, sub string) (bool, error)
+	replaceAvatar(ctx context.Context, sub, objectKey, mime string, size int, sha256Hex string) (*Avatar, string, error)
+	getAvatar(ctx context.Context, sub string) (*Avatar, string, error)
+}
+
 // Service implementa las reglas de negocio de usuarios, roles y permisos.
 // Coordina PostgreSQL (fuente de verdad de roles/permisos y espejo local) con
-// la Admin API de Rauthy (identidad, credenciales y estado habilitado).
+// la Admin API de Rauthy (identidad, credenciales y estado habilitado) y con
+// MinIO para los binarios de los avatares.
 type Service struct {
 	pool              *pgxpool.Pool
 	repo              *repository
+	avatarRepo        avatarRepository
+	avatarStore       AvatarStorage
 	rauthy            RauthyAdmin
 	initialAdminEmail string
 	logger            *slog.Logger
 }
 
 // NewService construye el servicio de autorización.
-func NewService(pool *pgxpool.Pool, rauthyAdmin RauthyAdmin, initialAdminEmail string, logger *slog.Logger) *Service {
+func NewService(pool *pgxpool.Pool, rauthyAdmin RauthyAdmin, avatarStore AvatarStorage, initialAdminEmail string, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	repo := newRepository(pool)
 	return &Service{
 		pool:              pool,
-		repo:              newRepository(pool),
+		repo:              repo,
+		avatarRepo:        repo,
+		avatarStore:       avatarStore,
 		rauthy:            rauthyAdmin,
 		initialAdminEmail: strings.ToLower(strings.TrimSpace(initialAdminEmail)),
 		logger:            logger,
@@ -497,6 +514,93 @@ func (s *Service) UpdateRole(ctx context.Context, id string, input RoleInput) (*
 	}
 	s.logger.Info("rol actualizado", "rol_id", id)
 	return role, nil
+}
+
+// UpdateAvatar valida la imagen, sube el objeto nuevo a MinIO y actualiza los
+// metadatos en PostgreSQL. Si falla el registro de metadatos elimina el objeto
+// nuevo (compensación) y conserva el avatar anterior; si el registro tiene
+// éxito, elimina el objeto anterior. El binario nunca se guarda en PostgreSQL
+// (RF-38, RNF-23, RNF-24).
+func (s *Service) UpdateAvatar(ctx context.Context, actorSub, targetSub string, data []byte) (*Avatar, error) {
+	targetSub = strings.TrimSpace(targetSub)
+	if !isRauthyID(targetSub) {
+		return nil, ErrNotFound
+	}
+	if s.avatarStore == nil || s.avatarRepo == nil {
+		return nil, ErrStorage
+	}
+	exists, err := s.avatarRepo.userExists(ctx, targetSub)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, ErrNotFound
+	}
+
+	img, err := validateAvatarImage(data)
+	if err != nil {
+		return nil, err
+	}
+	key, err := newAvatarKey(targetSub, img.Extension)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.avatarStore.Put(ctx, key, img.Data, img.Mime); err != nil {
+		s.logger.Warn("no se pudo subir el avatar al almacenamiento de objetos", "sub", targetSub, "error", err)
+		return nil, ErrStorage
+	}
+
+	avatar, oldKey, err := s.avatarRepo.replaceAvatar(ctx, targetSub, key, img.Mime, img.Size, img.Sha256)
+	if err != nil {
+		// Compensación: el objeto nuevo ya no está referenciado por metadatos.
+		s.deleteAvatarObject(key)
+		return nil, err
+	}
+	if oldKey != "" && oldKey != key {
+		s.deleteAvatarObject(oldKey)
+	}
+
+	s.logger.Info("avatar actualizado",
+		"sub", targetSub,
+		"actor_sub", actorSub,
+		"mime", img.Mime,
+		"bytes", img.Size,
+	)
+	return avatar, nil
+}
+
+// GetAvatar devuelve los metadatos y el binario del avatar desde MinIO. Un
+// usuario sin avatar devuelve ErrAvatarNotFound; un fallo del almacenamiento
+// devuelve ErrStorage (fail-closed).
+func (s *Service) GetAvatar(ctx context.Context, targetSub string) (*Avatar, []byte, error) {
+	targetSub = strings.TrimSpace(targetSub)
+	if !isRauthyID(targetSub) {
+		return nil, nil, ErrAvatarNotFound
+	}
+	if s.avatarStore == nil || s.avatarRepo == nil {
+		return nil, nil, ErrStorage
+	}
+	avatar, key, err := s.avatarRepo.getAvatar(ctx, targetSub)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := s.avatarStore.Get(ctx, key)
+	if err != nil {
+		s.logger.Warn("no se pudo leer el avatar desde el almacenamiento de objetos", "sub", targetSub, "error", err)
+		return nil, nil, ErrStorage
+	}
+	return avatar, data, nil
+}
+
+func (s *Service) deleteAvatarObject(key string) {
+	if s.avatarStore == nil || key == "" {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), avatarCleanupTimeout)
+	defer cancel()
+	if err := s.avatarStore.Delete(cleanupCtx, key); err != nil {
+		s.logger.Error("no se pudo eliminar un objeto de avatar en el almacenamiento", "error", err)
+	}
 }
 
 func (s *Service) mapRauthyError(err error) error {

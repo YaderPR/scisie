@@ -33,6 +33,9 @@ var (
 	ErrAdminPermissions     = errors.New("el rol administrador debe conservar los permisos usuarios.gestionar y roles.gestionar")
 	ErrReservedPermission   = errors.New("los permisos usuarios.gestionar y roles.gestionar están reservados al rol administrador")
 	ErrUpstream             = errors.New("el servicio de identidad no está disponible")
+	ErrAvatarNotFound       = errors.New("el usuario no tiene avatar")
+	ErrAvatarTooLarge       = errors.New("el avatar no puede superar 512 KB")
+	ErrStorage              = errors.New("el almacenamiento de imágenes no está disponible")
 )
 
 // ValidationError representa una entrada inválida del cliente (HTTP 400).
@@ -51,6 +54,15 @@ type RoleRef struct {
 	Activo bool   `json:"activo"`
 }
 
+// Avatar contiene los metadatos del avatar de un usuario. El binario vive en
+// MinIO; la clave del objeto no se expone en la API (RNF-24).
+type Avatar struct {
+	Mime          string    `json:"mime"`
+	TamanoBytes   int       `json:"tamano_bytes"`
+	Sha256        string    `json:"sha256"`
+	ActualizadoEn time.Time `json:"actualizado_en"`
+}
+
 // User es el espejo local de una identidad de Rauthy.
 type User struct {
 	Sub           string     `json:"sub"`
@@ -58,6 +70,7 @@ type User struct {
 	Nombre        string     `json:"nombre"`
 	Estado        string     `json:"estado"`
 	DesactivadoEn *time.Time `json:"desactivado_en,omitempty"`
+	Avatar        *Avatar    `json:"avatar"`
 	Roles         []RoleRef  `json:"roles"`
 	CreadoEn      time.Time  `json:"creado_en"`
 	ActualizadoEn time.Time  `json:"actualizado_en"`
@@ -89,6 +102,7 @@ type Identity struct {
 	Email         string
 	Nombre        string
 	Estado        string
+	Avatar        *Avatar
 	Roles         []RoleRef
 	Permisos      []string
 	permissionSet map[string]struct{}
@@ -332,4 +346,6 @@ type AuthzService interface {
 	CreateRole(ctx context.Context, input RoleInput) (*Role, error)
 	UpdateRole(ctx context.Context, id string, input RoleInput) (*Role, error)
 	ListPermissions(ctx context.Context) ([]Permission, error)
+	UpdateAvatar(ctx context.Context, actorSub, targetSub string, data []byte) (*Avatar, error)
+	GetAvatar(ctx context.Context, targetSub string) (*Avatar, []byte, error)
 }

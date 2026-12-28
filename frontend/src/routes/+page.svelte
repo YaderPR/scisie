@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import Avatar from '../lib/components/Avatar.svelte';
 	import { ApiError, fetchCurrentUser, type CurrentUserResponse } from '../lib/api/client';
 	import {
 		clearLocalSession,
@@ -125,7 +126,15 @@
 				Reintentar
 			</button>
 		{:else if session}
-			<h1 class="mt-2 text-2xl font-bold text-slate-900">Sesión iniciada</h1>
+			<div class="flex items-center gap-4">
+				<Avatar avatar={session.avatar} own name={session.nombre ?? ''} size="lg" />
+				<div>
+					<h1 class="mt-2 text-2xl font-bold text-slate-900">Sesión iniciada</h1>
+					<p class="mt-1 text-sm text-slate-600">
+						{session.nombre || 'Usuario'}{session.email ? ` · ${session.email}` : ''}
+					</p>
+				</div>
+			</div>
 			<p class="mt-3 text-slate-600">
 				Tu identidad fue autenticada por Rauthy y el token fue validado por authz-service contra el
 				JWKS del proveedor. Los roles y permisos mostrados provienen del espejo local.
@@ -232,14 +241,22 @@
 				contra Rauthy.
 			</p>
 
-			<button
-				type="button"
-				onclick={handleLogout}
-				disabled={loggingOut}
-				class="mt-6 rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-			>
-				{loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-			</button>
+			<div class="mt-6 flex flex-wrap gap-3">
+				<a
+					href="/perfil"
+					class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+				>
+					Mi perfil
+				</a>
+				<button
+					type="button"
+					onclick={handleLogout}
+					disabled={loggingOut}
+					class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+				>
+					{loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+				</button>
+			</div>
 		{/if}
 	</section>
 </main>

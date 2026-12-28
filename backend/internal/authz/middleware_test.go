@@ -111,17 +111,25 @@ func testLogger() *slog.Logger {
 // fakeAuthzService permite probar middleware y handlers sin PostgreSQL ni
 // Rauthy. Solo se rellenan los campos que usa cada prueba.
 type fakeAuthzService struct {
-	identity     *Identity
-	authenticate func(ctx context.Context, sub, email string) (*Identity, error)
-	authErr      error
-	users        []User
-	roles        []Role
-	permissions  []Permission
-	createdUser  *User
-	createdRole  *Role
-	updatedUser  *User
-	updatedRole  *Role
-	err          error
+	identity        *Identity
+	authenticate    func(ctx context.Context, sub, email string) (*Identity, error)
+	authErr         error
+	users           []User
+	roles           []Role
+	permissions     []Permission
+	createdUser     *User
+	createdRole     *Role
+	updatedUser     *User
+	updatedRole     *Role
+	updatedAvatar   *Avatar
+	avatarMeta      *Avatar
+	avatarData      []byte
+	avatarErr       error
+	avatarActor     string
+	avatarTarget    string
+	avatarInput     []byte
+	avatarGetTarget string
+	err             error
 }
 
 func (f *fakeAuthzService) Authenticate(ctx context.Context, sub, email string) (*Identity, error) {
@@ -184,6 +192,44 @@ func (f *fakeAuthzService) ListPermissions(context.Context) ([]Permission, error
 		return nil, f.err
 	}
 	return f.permissions, nil
+}
+
+func (f *fakeAuthzService) UpdateAvatar(_ context.Context, actorSub, targetSub string, data []byte) (*Avatar, error) {
+	f.avatarActor = actorSub
+	f.avatarTarget = targetSub
+	f.avatarInput = append([]byte(nil), data...)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.avatarErr != nil {
+		return nil, f.avatarErr
+	}
+	if f.updatedAvatar != nil {
+		return f.updatedAvatar, nil
+	}
+	return &Avatar{
+		Mime:        "image/png",
+		TamanoBytes: len(data),
+		Sha256:      strings.Repeat("a", 64),
+	}, nil
+}
+
+func (f *fakeAuthzService) GetAvatar(_ context.Context, targetSub string) (*Avatar, []byte, error) {
+	f.avatarGetTarget = targetSub
+	if f.err != nil {
+		return nil, nil, f.err
+	}
+	if f.avatarErr != nil {
+		return nil, nil, f.avatarErr
+	}
+	if f.avatarData == nil {
+		return nil, nil, ErrAvatarNotFound
+	}
+	meta := f.avatarMeta
+	if meta == nil {
+		meta = &Avatar{Mime: "image/png", TamanoBytes: len(f.avatarData), Sha256: strings.Repeat("b", 64)}
+	}
+	return meta, f.avatarData, nil
 }
 
 func adminIdentity() *Identity {
