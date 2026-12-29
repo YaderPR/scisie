@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AppHeader from '../../../lib/components/AppHeader.svelte';
 	import {
 		ApiError,
 		createRole,
@@ -11,9 +10,9 @@
 		type CurrentUserResponse,
 		type Permission,
 		type Role
-	} from '../../../lib/api/client';
-	import { clearLocalSession } from '../../../lib/auth/oidc';
-	import { loadSessionOrRedirect } from '../../../lib/auth/session';
+	} from '#lib/api/client';
+	import { clearLocalSession } from '#lib/auth/oidc';
+	import { sessionStore } from '#lib/auth/session.svelte';
 
 	type PageStatus = 'loading' | 'ready' | 'forbidden' | 'error';
 
@@ -61,7 +60,7 @@
 		status = 'loading';
 		pageError = '';
 		try {
-			const current = await loadSessionOrRedirect();
+			const current = sessionStore.session;
 			if (!current) return;
 			session = current;
 			if (!current.permisos?.includes('roles.gestionar')) {
@@ -200,54 +199,49 @@
 	<title>Roles y permisos — SCISIE</title>
 </svelte:head>
 
-<div class="min-h-screen bg-slate-100">
-	{#if session && status !== 'loading'}
-		<AppHeader {session} current="roles" />
-	{/if}
-
-	<main class="mx-auto max-w-6xl px-6 py-8">
+	<div>
 		{#if status === 'loading'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Cargando roles…</h1>
-				<p class="mt-3 text-slate-600">Verificando sesión y permisos en authz-service.</p>
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Cargando roles…</h1>
+				<p class="mt-3 text-muted-foreground">Verificando sesión y permisos en authz-service.</p>
 			</section>
 		{:else if status === 'forbidden'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Acceso denegado</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Acceso denegado</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<a
 					href="/"
-					class="mt-6 inline-block rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+					class="mt-6 inline-block rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
 				>
 					Volver al inicio
 				</a>
 			</section>
 		{:else if status === 'error'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">No se pudieron cargar los roles</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">No se pudieron cargar los roles</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<button
 					type="button"
 					onclick={load}
-					class="mt-6 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+					class="mt-6 rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 				>
 					Reintentar
 				</button>
 			</section>
 		{:else if status === 'ready' && session}
-			<section class="rounded-xl bg-white p-6 shadow-sm">
+			<section class="rounded-xl bg-surface p-6 shadow-sm">
 				<div class="flex flex-wrap items-start justify-between gap-4">
 					<div>
-						<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">Administración</p>
-						<h1 class="mt-1 text-2xl font-bold text-slate-900">Roles y permisos</h1>
-						<p class="mt-2 max-w-2xl text-sm text-slate-600">
+						<p class="text-sm font-semibold tracking-wide text-primary uppercase">Administración</p>
+						<h1 class="mt-1 text-2xl font-bold text-foreground">Roles y permisos</h1>
+						<p class="mt-2 max-w-2xl text-sm text-muted-foreground">
 							Los roles agrupan permisos granulares por módulo. Los roles del sistema no se pueden
 							renombrar ni desactivar; el rol administrador conserva siempre los permisos de gestión
 							de usuarios y roles.
@@ -256,7 +250,7 @@
 					<button
 						type="button"
 						onclick={openCreate}
-						class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+						class="rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 					>
 						Nuevo rol
 					</button>
@@ -265,7 +259,7 @@
 				{#if successMessage}
 					<p
 						role="status"
-						class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+						class="mt-4 rounded-lg border border-success-border bg-success-muted px-3 py-2 text-sm text-success-foreground"
 					>
 						{successMessage}
 					</p>
@@ -274,15 +268,15 @@
 				{#if formOpen}
 					<form
 						onsubmit={handleSubmit}
-						class="mt-6 space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-5"
+						class="mt-6 space-y-5 rounded-xl border border-border bg-surface-muted p-5"
 					>
 						<div class="flex flex-wrap items-center justify-between gap-2">
-							<h2 class="text-lg font-semibold text-slate-900">
+							<h2 class="text-lg font-semibold text-foreground">
 								{editingRole ? `Editar rol «${editingRole.nombre}»` : 'Nuevo rol'}
 							</h2>
 							{#if editingIsSystem}
 								<span
-									class="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
+									class="rounded-full bg-border px-2 py-0.5 text-xs font-medium text-foreground"
 								>
 									Rol del sistema
 								</span>
@@ -292,7 +286,7 @@
 						{#if formError}
 							<p
 								role="alert"
-								class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+								class="rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger-foreground"
 							>
 								{formError}
 							</p>
@@ -300,7 +294,7 @@
 
 						<div class="grid gap-4 sm:grid-cols-2">
 							<div>
-								<label for="rol-nombre" class="block text-sm font-medium text-slate-700">
+								<label for="rol-nombre" class="block text-sm font-medium text-foreground">
 									Nombre
 								</label>
 								<input
@@ -311,16 +305,16 @@
 									minlength="2"
 									maxlength="64"
 									disabled={editingIsSystem}
-									class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+									class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted-foreground"
 								/>
 								{#if editingIsSystem}
-									<p class="mt-1 text-xs text-slate-500">
+									<p class="mt-1 text-xs text-muted-foreground">
 										El nombre de un rol del sistema no se puede cambiar.
 									</p>
 								{/if}
 							</div>
 							<div>
-								<label for="rol-descripcion" class="block text-sm font-medium text-slate-700">
+								<label for="rol-descripcion" class="block text-sm font-medium text-foreground">
 									Descripción
 								</label>
 								<input
@@ -328,21 +322,21 @@
 									type="text"
 									bind:value={formDescripcion}
 									maxlength="255"
-									class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+									class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 								/>
 							</div>
 						</div>
 
 						<fieldset>
-							<legend class="text-sm font-medium text-slate-700">Permisos</legend>
-							<p class="mt-1 text-xs text-slate-500">
+							<legend class="text-sm font-medium text-foreground">Permisos</legend>
+							<p class="mt-1 text-xs text-muted-foreground">
 								Los permisos <span class="font-mono">usuarios.gestionar</span> y
 								<span class="font-mono">roles.gestionar</span> están reservados al rol administrador.
 							</p>
 							<div class="mt-3 space-y-4">
 								{#each groupedPermissions as [modulo, items] (modulo)}
-									<div class="rounded-lg border border-slate-200 bg-white p-3">
-										<p class="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+									<div class="rounded-lg border border-border bg-surface p-3">
+										<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 											{modulo}
 										</p>
 										<div class="mt-2 grid gap-2 sm:grid-cols-2">
@@ -350,8 +344,8 @@
 												<label
 													class="flex items-start gap-2 text-sm {permission.reservado_administrador &&
 													!editingIsAdmin
-														? 'text-slate-400'
-														: 'text-slate-800'}"
+														? 'text-muted-foreground'
+														: 'text-foreground'}"
 												>
 													{#if permission.reservado_administrador}
 														<input
@@ -370,7 +364,7 @@
 													{/if}
 													<span>
 														<span class="font-mono text-xs font-medium">{permission.clave}</span>
-														<span class="block text-xs text-slate-500">
+														<span class="block text-xs text-muted-foreground">
 															{permission.descripcion}
 														</span>
 													</span>
@@ -385,11 +379,11 @@
 						{#if editingRole}
 							<div class="space-y-3">
 								{#if editingIsSystem}
-									<p class="text-sm text-slate-600">
+									<p class="text-sm text-muted-foreground">
 										Los roles del sistema permanecen siempre activos.
 									</p>
 								{:else}
-									<label class="flex items-center gap-2 text-sm font-medium text-slate-800">
+									<label class="flex items-center gap-2 text-sm font-medium text-foreground">
 										<input
 											type="checkbox"
 											checked={formActivo}
@@ -403,7 +397,7 @@
 
 									{#if needsDeactivateConfirm}
 										<div
-											class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+											class="rounded-lg border border-warning-border bg-warning-muted p-3 text-sm text-warning-foreground"
 										>
 											<p>
 												Al desactivar el rol, los usuarios que lo tengan asignado dejarán de recibir
@@ -419,7 +413,7 @@
 								{/if}
 							</div>
 						{:else}
-							<p class="text-sm text-slate-600">
+							<p class="text-sm text-muted-foreground">
 								El rol se crea activo. Solo el administrador puede gestionar usuarios y roles.
 							</p>
 						{/if}
@@ -429,8 +423,8 @@
 								type="submit"
 								disabled={!canSubmit}
 								class="{needsDeactivateConfirm
-									? 'bg-red-700 hover:bg-red-800'
-									: 'bg-sky-700 hover:bg-sky-800'} rounded-lg px-4 py-2.5 font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+									? 'bg-danger hover:bg-danger/90'
+									: 'bg-primary hover:bg-primary/90'} rounded-lg px-4 py-2.5 font-medium text-emphasis-foreground transition disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								{submitting
 									? 'Guardando…'
@@ -444,7 +438,7 @@
 								type="button"
 								onclick={closeForm}
 								disabled={submitting}
-								class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+								class="rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								Cancelar
 							</button>
@@ -455,7 +449,7 @@
 				<div class="mt-6 overflow-x-auto">
 					<table class="w-full min-w-[680px] border-collapse text-left text-sm">
 						<thead>
-							<tr class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase">
+							<tr class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase">
 								<th class="px-3 py-2 font-semibold">Rol</th>
 								<th class="px-3 py-2 font-semibold">Descripción</th>
 								<th class="px-3 py-2 font-semibold">Permisos</th>
@@ -465,30 +459,30 @@
 						</thead>
 						<tbody>
 							{#each roles as role (role.id)}
-								<tr class="border-b border-slate-100 align-top">
+								<tr class="border-b border-border align-top">
 									<td class="px-3 py-3">
-										<span class="font-medium text-slate-900">{role.nombre}</span>
+										<span class="font-medium text-foreground">{role.nombre}</span>
 										{#if role.es_sistema}
 											<span
-												class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200"
+												class="ml-1 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-muted-foreground ring-1 ring-border"
 											>
 												sistema
 											</span>
 										{/if}
-										<span class="mt-1 block font-mono text-xs break-all text-slate-400"
+										<span class="mt-1 block font-mono text-xs break-all text-muted-foreground"
 											>{role.id}</span
 										>
 									</td>
-									<td class="max-w-xs px-3 py-3 text-slate-700">{role.descripcion || '—'}</td>
-									<td class="px-3 py-3 text-slate-700">
+									<td class="max-w-xs px-3 py-3 text-foreground">{role.descripcion || '—'}</td>
+									<td class="px-3 py-3 text-foreground">
 										{role.permisos.length}
 										{role.permisos.length === 1 ? 'permiso' : 'permisos'}
 									</td>
 									<td class="px-3 py-3">
 										<span
 											class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {role.activo
-												? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-												: 'bg-red-50 text-red-700 ring-red-200'}"
+												? 'bg-success-muted text-success-foreground ring-success-border'
+												: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
 										>
 											{role.activo ? 'activo' : 'inactivo'}
 										</span>
@@ -497,7 +491,7 @@
 										<button
 											type="button"
 											onclick={() => openEdit(role)}
-											class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+											class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 										>
 											Editar
 										</button>
@@ -505,7 +499,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td colspan="5" class="px-3 py-6 text-center text-slate-500">
+									<td colspan="5" class="px-3 py-6 text-center text-muted-foreground">
 										No hay roles registrados.
 									</td>
 								</tr>
@@ -515,5 +509,4 @@
 				</div>
 			</section>
 		{/if}
-	</main>
-</div>
+	</div>

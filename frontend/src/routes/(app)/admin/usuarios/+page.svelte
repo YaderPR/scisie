@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AppHeader from '../../../lib/components/AppHeader.svelte';
-	import Avatar from '../../../lib/components/Avatar.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import {
 		ApiError,
 		createUser,
@@ -13,9 +12,9 @@
 		type CurrentUserResponse,
 		type Role,
 		type User
-	} from '../../../lib/api/client';
-	import { clearLocalSession } from '../../../lib/auth/oidc';
-	import { loadSessionOrRedirect } from '../../../lib/auth/session';
+	} from '#lib/api/client';
+	import { clearLocalSession } from '#lib/auth/oidc';
+	import { sessionStore } from '#lib/auth/session.svelte';
 
 	type PageStatus = 'loading' | 'ready' | 'forbidden' | 'error';
 
@@ -55,7 +54,7 @@
 		status = 'loading';
 		pageError = '';
 		try {
-			const current = await loadSessionOrRedirect();
+			const current = sessionStore.session;
 			if (!current) return;
 			session = current;
 			if (!current.permisos?.includes('usuarios.gestionar')) {
@@ -232,8 +231,8 @@
 
 	function estadoBadgeClass(estado: string): string {
 		return estado === 'activo'
-			? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-			: 'bg-red-50 text-red-700 ring-red-200';
+			? 'bg-success-muted text-success-foreground ring-success-border'
+			: 'bg-danger-muted text-danger-foreground ring-danger-border';
 	}
 </script>
 
@@ -241,54 +240,49 @@
 	<title>Usuarios — SCISIE</title>
 </svelte:head>
 
-<div class="min-h-screen bg-slate-100">
-	{#if session && status !== 'loading'}
-		<AppHeader {session} current="usuarios" />
-	{/if}
-
-	<main class="mx-auto max-w-6xl px-6 py-8">
+	<div>
 		{#if status === 'loading'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Cargando usuarios…</h1>
-				<p class="mt-3 text-slate-600">Verificando sesión y permisos en authz-service.</p>
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Cargando usuarios…</h1>
+				<p class="mt-3 text-muted-foreground">Verificando sesión y permisos en authz-service.</p>
 			</section>
 		{:else if status === 'forbidden'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Acceso denegado</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Acceso denegado</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<a
 					href="/"
-					class="mt-6 inline-block rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+					class="mt-6 inline-block rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
 				>
 					Volver al inicio
 				</a>
 			</section>
 		{:else if status === 'error'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">No se pudieron cargar los usuarios</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">No se pudieron cargar los usuarios</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<button
 					type="button"
 					onclick={load}
-					class="mt-6 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+					class="mt-6 rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 				>
 					Reintentar
 				</button>
 			</section>
 		{:else if status === 'ready' && session}
-			<section class="rounded-xl bg-white p-6 shadow-sm">
+			<section class="rounded-xl bg-surface p-6 shadow-sm">
 				<div class="flex flex-wrap items-start justify-between gap-4">
 					<div>
-						<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">Administración</p>
-						<h1 class="mt-1 text-2xl font-bold text-slate-900">Usuarios</h1>
-						<p class="mt-2 max-w-2xl text-sm text-slate-600">
+						<p class="text-sm font-semibold tracking-wide text-primary uppercase">Administración</p>
+						<h1 class="mt-1 text-2xl font-bold text-foreground">Usuarios</h1>
+						<p class="mt-2 max-w-2xl text-sm text-muted-foreground">
 							El alta de identidades y la desactivación lógica se sincronizan con la Admin API de
 							Rauthy. SCISIE nunca maneja contraseñas: el primer acceso se envía por correo.
 						</p>
@@ -296,7 +290,7 @@
 					<button
 						type="button"
 						onclick={openCreate}
-						class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+						class="rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 					>
 						Nuevo usuario
 					</button>
@@ -305,7 +299,7 @@
 				{#if successMessage}
 					<p
 						role="status"
-						class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+						class="mt-4 rounded-lg border border-success-border bg-success-muted px-3 py-2 text-sm text-success-foreground"
 					>
 						{successMessage}
 					</p>
@@ -314,29 +308,29 @@
 				{#if formOpen}
 					<form
 						onsubmit={handleSubmit}
-						class="mt-6 space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-5"
+						class="mt-6 space-y-5 rounded-xl border border-border bg-surface-muted p-5"
 					>
 						<div class="flex flex-wrap items-center justify-between gap-2">
-							<h2 class="text-lg font-semibold text-slate-900">
+							<h2 class="text-lg font-semibold text-foreground">
 								{editing ? `Editar usuario «${editing.nombre}»` : 'Nuevo usuario'}
 							</h2>
 							{#if editing}
-								<span class="font-mono text-xs break-all text-slate-500">sub: {editing.sub}</span>
+								<span class="font-mono text-xs break-all text-muted-foreground">sub: {editing.sub}</span>
 							{/if}
 						</div>
 
 						{#if formError}
 							<p
 								role="alert"
-								class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+								class="rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger-foreground"
 							>
 								{formError}
 							</p>
 						{/if}
 
 						{#if editing}
-							<div class="rounded-lg border border-slate-200 bg-white p-4">
-								<h3 class="text-sm font-semibold text-slate-900">Avatar del usuario</h3>
+							<div class="rounded-lg border border-border bg-surface p-4">
+								<h3 class="text-sm font-semibold text-foreground">Avatar del usuario</h3>
 								<div class="mt-3 flex flex-wrap items-center gap-4">
 									<Avatar
 										avatar={editing.avatar}
@@ -346,7 +340,7 @@
 										size="lg"
 									/>
 									<div class="min-w-[220px] flex-1">
-										<label for="admin-avatar" class="block text-sm font-medium text-slate-700">
+										<label for="admin-avatar" class="block text-sm font-medium text-foreground">
 											Reemplazar avatar
 										</label>
 										<input
@@ -355,17 +349,17 @@
 											accept="image/png,image/jpeg,image/webp"
 											onchange={handleAdminAvatarChange}
 											disabled={avatarUploading}
-											class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-700 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-sky-800 disabled:opacity-60"
+											class="mt-1 block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-emphasis-foreground hover:file:bg-primary disabled:opacity-60"
 										/>
-										<p class="mt-1 text-xs text-slate-500">
+										<p class="mt-1 text-xs text-muted-foreground">
 											PNG, JPEG o WebP; máximo 512 KB. El servidor valida el contenido real del
 											archivo y rechaza SVG u otro contenido activo.
 										</p>
 										{#if avatarUploading}
-											<p class="mt-1 text-sm text-slate-600">Subiendo avatar…</p>
+											<p class="mt-1 text-sm text-muted-foreground">Subiendo avatar…</p>
 										{/if}
 										{#if avatarError}
-											<p role="alert" class="mt-1 text-sm text-red-700">{avatarError}</p>
+											<p role="alert" class="mt-1 text-sm text-danger-foreground">{avatarError}</p>
 										{/if}
 									</div>
 								</div>
@@ -374,7 +368,7 @@
 
 						<div class="grid gap-4 sm:grid-cols-2">
 							<div>
-								<label for="nombre" class="block text-sm font-medium text-slate-700">
+								<label for="nombre" class="block text-sm font-medium text-foreground">
 									Nombre
 								</label>
 								<input
@@ -383,11 +377,11 @@
 									bind:value={formNombre}
 									required
 									maxlength="120"
-									class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+									class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 								/>
 							</div>
 							<div>
-								<label for="email" class="block text-sm font-medium text-slate-700">
+								<label for="email" class="block text-sm font-medium text-foreground">
 									Correo electrónico
 								</label>
 								<input
@@ -396,20 +390,20 @@
 									bind:value={formEmail}
 									required
 									maxlength="254"
-									class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+									class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 								/>
 							</div>
 						</div>
 
 						<fieldset>
-							<legend class="text-sm font-medium text-slate-700">Roles</legend>
-							<p class="mt-1 text-xs text-slate-500">
+							<legend class="text-sm font-medium text-foreground">Roles</legend>
+							<p class="mt-1 text-xs text-muted-foreground">
 								Solo se muestran roles activos; el backend rechaza asignar roles inactivos.
 							</p>
 							<div class="mt-2 grid gap-2 sm:grid-cols-2">
 								{#each activeRoles as role (role.id)}
 									<label
-										class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+										class="flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
 									>
 										<input
 											type="checkbox"
@@ -420,17 +414,17 @@
 										<span>
 											<span class="font-medium">{role.nombre}</span>
 											{#if role.es_sistema}
-												<span class="ml-1 text-xs text-slate-500">(sistema)</span>
+												<span class="ml-1 text-xs text-muted-foreground">(sistema)</span>
 											{/if}
 											{#if role.descripcion}
-												<span class="block text-xs text-slate-500">{role.descripcion}</span>
+												<span class="block text-xs text-muted-foreground">{role.descripcion}</span>
 											{/if}
 										</span>
 									</label>
 								{/each}
 							</div>
 							{#if activeRoles.length === 0}
-								<p class="mt-2 text-sm text-red-700">
+								<p class="mt-2 text-sm text-danger-foreground">
 									No hay roles activos disponibles; activa o crea un rol primero.
 								</p>
 							{/if}
@@ -438,7 +432,7 @@
 
 						{#if editing}
 							<div class="space-y-3">
-								<label class="flex items-center gap-2 text-sm font-medium text-slate-800">
+								<label class="flex items-center gap-2 text-sm font-medium text-foreground">
 									<input
 										type="checkbox"
 										checked={formActivo}
@@ -451,7 +445,7 @@
 								</label>
 
 								{#if needsDeactivateConfirm}
-									<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+									<div class="rounded-lg border border-warning-border bg-warning-muted p-3 text-sm text-warning-foreground">
 										<p>
 											Al desactivar el usuario se bloquea su acceso aunque su token siga vigente y
 											también se deshabilita en Rauthy. Si es el último administrador activo, el
@@ -465,7 +459,7 @@
 								{/if}
 							</div>
 						{:else}
-							<p class="text-sm text-slate-600">
+							<p class="text-sm text-muted-foreground">
 								El usuario se crea activo. Rauthy le enviará un correo electrónico con un enlace de
 								primer acceso; no se define una contraseña desde SCISIE.
 							</p>
@@ -476,8 +470,8 @@
 								type="submit"
 								disabled={!canSubmit}
 								class="{needsDeactivateConfirm
-									? 'bg-red-700 hover:bg-red-800'
-									: 'bg-sky-700 hover:bg-sky-800'} rounded-lg px-4 py-2.5 font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+									? 'bg-danger hover:bg-danger/90'
+									: 'bg-primary hover:bg-primary/90'} rounded-lg px-4 py-2.5 font-medium text-emphasis-foreground transition disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								{submitting
 									? 'Guardando…'
@@ -491,7 +485,7 @@
 								type="button"
 								onclick={closeForm}
 								disabled={submitting}
-								class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+								class="rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								Cancelar
 							</button>
@@ -502,7 +496,7 @@
 				<div class="mt-6 overflow-x-auto">
 					<table class="w-full min-w-[720px] border-collapse text-left text-sm">
 						<thead>
-							<tr class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase">
+							<tr class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase">
 								<th class="px-3 py-2 font-semibold">Nombre</th>
 								<th class="px-3 py-2 font-semibold">Correo</th>
 								<th class="px-3 py-2 font-semibold">Roles</th>
@@ -512,7 +506,7 @@
 						</thead>
 						<tbody>
 							{#each users as user (user.sub)}
-								<tr class="border-b border-slate-100 align-top">
+								<tr class="border-b border-border align-top">
 									<td class="px-3 py-3">
 										<div class="flex items-center gap-3">
 											<Avatar
@@ -523,21 +517,21 @@
 												size="sm"
 											/>
 											<div class="min-w-0">
-												<span class="font-medium text-slate-900">{user.nombre}</span>
-												<span class="mt-1 block font-mono text-xs break-all text-slate-400"
+												<span class="font-medium text-foreground">{user.nombre}</span>
+												<span class="mt-1 block font-mono text-xs break-all text-muted-foreground"
 													>{user.sub}</span
 												>
 											</div>
 										</div>
 									</td>
-									<td class="px-3 py-3 break-all text-slate-700">{user.email}</td>
+									<td class="px-3 py-3 break-all text-foreground">{user.email}</td>
 									<td class="px-3 py-3">
 										<div class="flex flex-wrap gap-1.5">
 											{#each user.roles as role (role.id)}
 												<span
 													class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 {role.activo
-														? 'bg-sky-50 text-sky-800 ring-sky-200'
-														: 'bg-slate-100 text-slate-500 ring-slate-200'}"
+														? 'bg-primary-muted text-primary ring-primary-border'
+														: 'bg-surface-muted text-muted-foreground ring-border'}"
 												>
 													{role.nombre}{role.activo ? '' : ' (inactivo)'}
 												</span>
@@ -557,7 +551,7 @@
 										<button
 											type="button"
 											onclick={() => openEdit(user)}
-											class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+											class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 										>
 											Editar
 										</button>
@@ -565,7 +559,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td colspan="5" class="px-3 py-6 text-center text-slate-500">
+									<td colspan="5" class="px-3 py-6 text-center text-muted-foreground">
 										No hay usuarios registrados en el espejo local.
 									</td>
 								</tr>
@@ -575,5 +569,4 @@
 				</div>
 			</section>
 		{/if}
-	</main>
-</div>
+	</div>

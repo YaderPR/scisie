@@ -1,7 +1,15 @@
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"strict": true
+		"strict": true,
+		/*
+		 * Alias del código compartido. El campo `imports` de package.json ya lo
+		 * define para Vite y Node; aquí se refleja para TypeScript, que no lo
+		 * resuelve por sí solo en los archivos `.svelte`.
+		 */
+		"paths": {
+			"#lib/*": ["./src/lib/*"]
+		}
 	},
 	"include": ["src", "vite.config.ts"]
 }

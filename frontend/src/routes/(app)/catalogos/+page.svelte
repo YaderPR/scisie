@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AppHeader from '../../lib/components/AppHeader.svelte';
 	import {
 		ApiError,
 		createCategoria,
@@ -21,9 +20,9 @@
 		type Departamento,
 		type Responsable,
 		type Ubicacion
-	} from '../../lib/api/client';
-	import { clearLocalSession } from '../../lib/auth/oidc';
-	import { loadSessionOrRedirect } from '../../lib/auth/session';
+	} from '#lib/api/client';
+	import { clearLocalSession } from '#lib/auth/oidc';
+	import { sessionStore } from '#lib/auth/session.svelte';
 
 	type PageStatus = 'loading' | 'ready' | 'forbidden' | 'error';
 	type TabKey = 'categorias' | 'ubicaciones' | 'departamentos' | 'responsables';
@@ -151,7 +150,7 @@
 		status = 'loading';
 		pageError = '';
 		try {
-			const current = await loadSessionOrRedirect();
+			const current = sessionStore.session;
 			if (!current) return;
 			session = current;
 			if (!current.permisos?.includes('catalogos.gestionar')) {
@@ -404,54 +403,49 @@
 	<title>Catálogos — SCISIE</title>
 </svelte:head>
 
-<div class="min-h-screen bg-slate-100">
-	{#if session && status !== 'loading'}
-		<AppHeader {session} current="catalogos" />
-	{/if}
-
-	<main class="mx-auto max-w-6xl px-6 py-8">
+	<div>
 		{#if status === 'loading'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Cargando catálogos…</h1>
-				<p class="mt-3 text-slate-600">Verificando sesión y permisos en authz-service.</p>
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Cargando catálogos…</h1>
+				<p class="mt-3 text-muted-foreground">Verificando sesión y permisos en authz-service.</p>
 			</section>
 		{:else if status === 'forbidden'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Acceso denegado</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Acceso denegado</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<a
 					href="/"
-					class="mt-6 inline-block rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+					class="mt-6 inline-block rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
 				>
 					Volver al inicio
 				</a>
 			</section>
 		{:else if status === 'error'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">No se pudieron cargar los catálogos</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">No se pudieron cargar los catálogos</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<button
 					type="button"
 					onclick={load}
-					class="mt-6 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+					class="mt-6 rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 				>
 					Reintentar
 				</button>
 			</section>
 		{:else if status === 'ready' && session}
-			<section class="rounded-xl bg-white p-6 shadow-sm">
+			<section class="rounded-xl bg-surface p-6 shadow-sm">
 				<div class="flex flex-wrap items-start justify-between gap-4">
 					<div>
-						<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">Inventario</p>
-						<h1 class="mt-1 text-2xl font-bold text-slate-900">Catálogos</h1>
-						<p class="mt-2 max-w-2xl text-sm text-slate-600">
+						<p class="text-sm font-semibold tracking-wide text-primary uppercase">Inventario</p>
+						<h1 class="mt-1 text-2xl font-bold text-foreground">Catálogos</h1>
+						<p class="mt-2 max-w-2xl text-sm text-muted-foreground">
 							Categorías, ubicaciones, departamentos y responsables base para registrar equipos. Los
 							registros nunca se eliminan físicamente: se desactivan para conservar la trazabilidad
 							histórica.
@@ -460,7 +454,7 @@
 					<button
 						type="button"
 						onclick={openCreate}
-						class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+						class="rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 					>
 						{activeTabMeta.newLabel}
 					</button>
@@ -469,7 +463,7 @@
 				<div
 					role="tablist"
 					aria-label="Catálogos del inventario"
-					class="mt-5 flex flex-wrap gap-2 border-b border-slate-200 pb-3"
+					class="mt-5 flex flex-wrap gap-2 border-b border-border pb-3"
 				>
 					{#each TABS as tab (tab.key)}
 						<button
@@ -478,14 +472,14 @@
 							aria-selected={activeTab === tab.key}
 							onclick={() => selectTab(tab.key)}
 							class="rounded-lg px-3 py-1.5 text-sm font-medium transition {activeTab === tab.key
-								? 'bg-sky-700 text-white'
-								: 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+								? 'bg-primary text-emphasis-foreground'
+								: 'bg-surface-muted text-foreground hover:bg-border'}"
 						>
 							{tab.label}
 							<span
 								class="ml-1 rounded-full px-1.5 text-xs {activeTab === tab.key
-									? 'bg-sky-600 text-white'
-									: 'bg-white text-slate-600 ring-1 ring-slate-200'}"
+									? 'bg-primary text-emphasis-foreground'
+									: 'bg-surface text-muted-foreground ring-1 ring-border'}"
 							>
 								{counts[tab.key]}
 							</span>
@@ -493,12 +487,12 @@
 					{/each}
 				</div>
 
-				<p class="mt-4 text-sm text-slate-600">{TAB_DESCRIPTIONS[activeTab]}</p>
+				<p class="mt-4 text-sm text-muted-foreground">{TAB_DESCRIPTIONS[activeTab]}</p>
 
 				{#if successMessage}
 					<p
 						role="status"
-						class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+						class="mt-4 rounded-lg border border-success-border bg-success-muted px-3 py-2 text-sm text-success-foreground"
 					>
 						{successMessage}
 					</p>
@@ -507,16 +501,16 @@
 				{#if formOpen}
 					<form
 						onsubmit={handleSubmit}
-						class="mt-6 space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-5"
+						class="mt-6 space-y-5 rounded-xl border border-border bg-surface-muted p-5"
 					>
-						<h2 class="text-lg font-semibold text-slate-900">
+						<h2 class="text-lg font-semibold text-foreground">
 							{isEditing ? activeTabMeta.editLabel : activeTabMeta.newLabel}
 						</h2>
 
 						{#if formError}
 							<p
 								role="alert"
-								class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+								class="rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger-foreground"
 							>
 								{formError}
 							</p>
@@ -525,7 +519,7 @@
 						{#if activeTab === 'categorias' || activeTab === 'departamentos'}
 							<div class="grid gap-4 sm:grid-cols-2">
 								<div>
-									<label for="catalogo-nombre" class="block text-sm font-medium text-slate-700">
+									<label for="catalogo-nombre" class="block text-sm font-medium text-foreground">
 										Nombre
 									</label>
 									<input
@@ -534,29 +528,29 @@
 										bind:value={formNombre}
 										required
 										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div>
 									<label
 										for="catalogo-descripcion"
-										class="block text-sm font-medium text-slate-700"
+										class="block text-sm font-medium text-foreground"
 									>
-										Descripción <span class="font-normal text-slate-500">(opcional)</span>
+										Descripción <span class="font-normal text-muted-foreground">(opcional)</span>
 									</label>
 									<input
 										id="catalogo-descripcion"
 										type="text"
 										bind:value={formDescripcion}
 										maxlength="500"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 							</div>
 						{:else if activeTab === 'ubicaciones'}
 							<div class="grid gap-4 sm:grid-cols-2">
 								<div>
-									<label for="catalogo-nombre" class="block text-sm font-medium text-slate-700">
+									<label for="catalogo-nombre" class="block text-sm font-medium text-foreground">
 										Nombre
 									</label>
 									<input
@@ -565,11 +559,11 @@
 										bind:value={formNombre}
 										required
 										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div>
-									<label for="catalogo-edificio" class="block text-sm font-medium text-slate-700">
+									<label for="catalogo-edificio" class="block text-sm font-medium text-foreground">
 										Edificio
 									</label>
 									<input
@@ -578,34 +572,34 @@
 										bind:value={formEdificio}
 										required
 										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div>
-									<label for="catalogo-piso" class="block text-sm font-medium text-slate-700">
-										Piso <span class="font-normal text-slate-500">(opcional)</span>
+									<label for="catalogo-piso" class="block text-sm font-medium text-foreground">
+										Piso <span class="font-normal text-muted-foreground">(opcional)</span>
 									</label>
 									<input
 										id="catalogo-piso"
 										type="text"
 										bind:value={formPiso}
 										maxlength="40"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div>
 									<label
 										for="catalogo-descripcion"
-										class="block text-sm font-medium text-slate-700"
+										class="block text-sm font-medium text-foreground"
 									>
-										Descripción <span class="font-normal text-slate-500">(opcional)</span>
+										Descripción <span class="font-normal text-muted-foreground">(opcional)</span>
 									</label>
 									<input
 										id="catalogo-descripcion"
 										type="text"
 										bind:value={formDescripcion}
 										maxlength="500"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 							</div>
@@ -614,7 +608,7 @@
 								<div>
 									<label
 										for="catalogo-nombre-completo"
-										class="block text-sm font-medium text-slate-700"
+										class="block text-sm font-medium text-foreground"
 									>
 										Nombre completo
 									</label>
@@ -624,11 +618,11 @@
 										bind:value={formNombreCompleto}
 										required
 										maxlength="160"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div>
-									<label for="catalogo-cargo" class="block text-sm font-medium text-slate-700">
+									<label for="catalogo-cargo" class="block text-sm font-medium text-foreground">
 										Cargo
 									</label>
 									<input
@@ -637,19 +631,19 @@
 										bind:value={formCargo}
 										required
 										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 									/>
 								</div>
 								<div class="sm:col-span-2">
 									<label
 										for="catalogo-departamento"
-										class="block text-sm font-medium text-slate-700"
+										class="block text-sm font-medium text-foreground"
 									>
 										Departamento
 									</label>
 									{#if activeDepartamentos.length === 0 && !isEditing}
 										<p
-											class="mt-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+											class="mt-1 rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-sm text-warning-foreground"
 										>
 											No hay departamentos activos. Crea o reactiva un departamento en la pestaña
 											«Departamentos» antes de registrar responsables.
@@ -659,7 +653,7 @@
 											id="catalogo-departamento"
 											bind:value={formDepartamentoId}
 											required
-											class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-sky-600 focus:outline-none"
+											class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
 										>
 											<option value="">Selecciona un departamento</option>
 											{#each departamentoOptions as departamento (departamento.id)}
@@ -675,7 +669,7 @@
 
 						{#if isEditing}
 							<div class="space-y-3">
-								<label class="flex items-center gap-2 text-sm font-medium text-slate-800">
+								<label class="flex items-center gap-2 text-sm font-medium text-foreground">
 									<input
 										type="checkbox"
 										checked={formActivo}
@@ -689,7 +683,7 @@
 
 								{#if needsDeactivateConfirm}
 									<div
-										class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+										class="rounded-lg border border-warning-border bg-warning-muted p-3 text-sm text-warning-foreground"
 									>
 										<p>
 											Al desactivar este registro dejará de estar disponible para nuevas
@@ -704,7 +698,7 @@
 								{/if}
 							</div>
 						{:else}
-							<p class="text-sm text-slate-600">El registro se crea activo.</p>
+							<p class="text-sm text-muted-foreground">El registro se crea activo.</p>
 						{/if}
 
 						<div class="flex flex-wrap gap-3">
@@ -712,8 +706,8 @@
 								type="submit"
 								disabled={!canSubmit}
 								class="{needsDeactivateConfirm
-									? 'bg-red-700 hover:bg-red-800'
-									: 'bg-sky-700 hover:bg-sky-800'} rounded-lg px-4 py-2.5 font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+									? 'bg-danger hover:bg-danger/90'
+									: 'bg-primary hover:bg-primary/90'} rounded-lg px-4 py-2.5 font-medium text-emphasis-foreground transition disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								{submitting
 									? 'Guardando…'
@@ -727,7 +721,7 @@
 								type="button"
 								onclick={closeForm}
 								disabled={submitting}
-								class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+								class="rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
 							>
 								Cancelar
 							</button>
@@ -735,14 +729,14 @@
 					</form>
 				{/if}
 
-				<h2 class="mt-6 text-lg font-semibold text-slate-900">{activeTabLabel}</h2>
+				<h2 class="mt-6 text-lg font-semibold text-foreground">{activeTabLabel}</h2>
 
 				<div class="mt-3 overflow-x-auto">
 					{#if activeTab === 'categorias'}
 						<table class="w-full min-w-[620px] border-collapse text-left text-sm">
 							<thead>
 								<tr
-									class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase"
+									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
 								>
 									<th class="px-3 py-2 font-semibold">Nombre</th>
 									<th class="px-3 py-2 font-semibold">Descripción</th>
@@ -752,14 +746,14 @@
 							</thead>
 							<tbody>
 								{#each categorias as item (item.id)}
-									<tr class="border-b border-slate-100 align-top">
-										<td class="px-3 py-3 font-medium text-slate-900">{item.nombre}</td>
-										<td class="max-w-md px-3 py-3 text-slate-700">{item.descripcion || '—'}</td>
+									<tr class="border-b border-border align-top">
+										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+										<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
 										<td class="px-3 py-3">
 											<span
 												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-													: 'bg-red-50 text-red-700 ring-red-200'}"
+													? 'bg-success-muted text-success-foreground ring-success-border'
+													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
 											>
 												{item.activo ? 'activo' : 'inactivo'}
 											</span>
@@ -768,7 +762,7 @@
 											<button
 												type="button"
 												onclick={() => openEditCategoria(item)}
-												class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 											>
 												Editar
 											</button>
@@ -776,7 +770,7 @@
 									</tr>
 								{:else}
 									<tr>
-										<td colspan="4" class="px-3 py-6 text-center text-slate-500">
+										<td colspan="4" class="px-3 py-6 text-center text-muted-foreground">
 											No hay categorías registradas.
 										</td>
 									</tr>
@@ -787,7 +781,7 @@
 						<table class="w-full min-w-[760px] border-collapse text-left text-sm">
 							<thead>
 								<tr
-									class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase"
+									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
 								>
 									<th class="px-3 py-2 font-semibold">Nombre</th>
 									<th class="px-3 py-2 font-semibold">Edificio</th>
@@ -799,16 +793,16 @@
 							</thead>
 							<tbody>
 								{#each ubicaciones as item (item.id)}
-									<tr class="border-b border-slate-100 align-top">
-										<td class="px-3 py-3 font-medium text-slate-900">{item.nombre}</td>
-										<td class="px-3 py-3 text-slate-700">{item.edificio}</td>
-										<td class="px-3 py-3 text-slate-700">{item.piso || '—'}</td>
-										<td class="max-w-xs px-3 py-3 text-slate-700">{item.descripcion || '—'}</td>
+									<tr class="border-b border-border align-top">
+										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+										<td class="px-3 py-3 text-foreground">{item.edificio}</td>
+										<td class="px-3 py-3 text-foreground">{item.piso || '—'}</td>
+										<td class="max-w-xs px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
 										<td class="px-3 py-3">
 											<span
 												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-													: 'bg-red-50 text-red-700 ring-red-200'}"
+													? 'bg-success-muted text-success-foreground ring-success-border'
+													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
 											>
 												{item.activo ? 'activo' : 'inactivo'}
 											</span>
@@ -817,7 +811,7 @@
 											<button
 												type="button"
 												onclick={() => openEditUbicacion(item)}
-												class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 											>
 												Editar
 											</button>
@@ -825,7 +819,7 @@
 									</tr>
 								{:else}
 									<tr>
-										<td colspan="6" class="px-3 py-6 text-center text-slate-500">
+										<td colspan="6" class="px-3 py-6 text-center text-muted-foreground">
 											No hay ubicaciones registradas.
 										</td>
 									</tr>
@@ -836,7 +830,7 @@
 						<table class="w-full min-w-[620px] border-collapse text-left text-sm">
 							<thead>
 								<tr
-									class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase"
+									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
 								>
 									<th class="px-3 py-2 font-semibold">Nombre</th>
 									<th class="px-3 py-2 font-semibold">Descripción</th>
@@ -846,14 +840,14 @@
 							</thead>
 							<tbody>
 								{#each departamentos as item (item.id)}
-									<tr class="border-b border-slate-100 align-top">
-										<td class="px-3 py-3 font-medium text-slate-900">{item.nombre}</td>
-										<td class="max-w-md px-3 py-3 text-slate-700">{item.descripcion || '—'}</td>
+									<tr class="border-b border-border align-top">
+										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+										<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
 										<td class="px-3 py-3">
 											<span
 												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-													: 'bg-red-50 text-red-700 ring-red-200'}"
+													? 'bg-success-muted text-success-foreground ring-success-border'
+													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
 											>
 												{item.activo ? 'activo' : 'inactivo'}
 											</span>
@@ -862,7 +856,7 @@
 											<button
 												type="button"
 												onclick={() => openEditDepartamento(item)}
-												class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 											>
 												Editar
 											</button>
@@ -870,7 +864,7 @@
 									</tr>
 								{:else}
 									<tr>
-										<td colspan="4" class="px-3 py-6 text-center text-slate-500">
+										<td colspan="4" class="px-3 py-6 text-center text-muted-foreground">
 											No hay departamentos registrados.
 										</td>
 									</tr>
@@ -881,7 +875,7 @@
 						<table class="w-full min-w-[760px] border-collapse text-left text-sm">
 							<thead>
 								<tr
-									class="border-b border-slate-200 text-xs tracking-wide text-slate-500 uppercase"
+									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
 								>
 									<th class="px-3 py-2 font-semibold">Nombre completo</th>
 									<th class="px-3 py-2 font-semibold">Cargo</th>
@@ -892,15 +886,15 @@
 							</thead>
 							<tbody>
 								{#each responsables as item (item.id)}
-									<tr class="border-b border-slate-100 align-top">
-										<td class="px-3 py-3 font-medium text-slate-900">{item.nombre_completo}</td>
-										<td class="px-3 py-3 text-slate-700">{item.cargo}</td>
-										<td class="px-3 py-3 text-slate-700">{item.departamento_nombre || '—'}</td>
+									<tr class="border-b border-border align-top">
+										<td class="px-3 py-3 font-medium text-foreground">{item.nombre_completo}</td>
+										<td class="px-3 py-3 text-foreground">{item.cargo}</td>
+										<td class="px-3 py-3 text-foreground">{item.departamento_nombre || '—'}</td>
 										<td class="px-3 py-3">
 											<span
 												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-													: 'bg-red-50 text-red-700 ring-red-200'}"
+													? 'bg-success-muted text-success-foreground ring-success-border'
+													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
 											>
 												{item.activo ? 'activo' : 'inactivo'}
 											</span>
@@ -909,7 +903,7 @@
 											<button
 												type="button"
 												onclick={() => openEditResponsable(item)}
-												class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
 											>
 												Editar
 											</button>
@@ -917,7 +911,7 @@
 									</tr>
 								{:else}
 									<tr>
-										<td colspan="5" class="px-3 py-6 text-center text-slate-500">
+										<td colspan="5" class="px-3 py-6 text-center text-muted-foreground">
 											No hay responsables registrados.
 										</td>
 									</tr>
@@ -928,5 +922,4 @@
 				</div>
 			</section>
 		{/if}
-	</main>
-</div>
+	</div>

@@ -1,1 +1,6 @@
-@import 'tailwindcss';
+/*
+ * Hoja de estilos global de la SPA.
+ * Los tokens de diseño y las utilidades personalizadas viven en
+ * src/lib/design/tokens.css (docs/03-diseno/sistema-componentes.md).
+ */
+@import '../lib/design/tokens.css';
