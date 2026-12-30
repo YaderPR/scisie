@@ -27,6 +27,8 @@
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
+		"@lucide/svelte": "^1.96.0",
+		"bits-ui": "^2.24.4",
 		"oidc-client-ts": "^3.5.0"
 	}
 }

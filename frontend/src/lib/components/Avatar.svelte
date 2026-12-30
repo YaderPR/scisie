@@ -72,13 +72,13 @@
 	<img
 		src={objectUrl}
 		alt={imageAlt}
-		class="{sizeClass} shrink-0 rounded-full bg-slate-200 object-cover ring-1 ring-slate-300"
+		class="{sizeClass} shrink-0 rounded-full bg-border object-cover ring-1 ring-input"
 	/>
 {:else}
 	<span
 		role="img"
 		aria-label={imageAlt}
-		class="{sizeClass} inline-flex shrink-0 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-600 ring-1 ring-slate-300"
+		class="{sizeClass} inline-flex shrink-0 items-center justify-center rounded-full bg-border font-semibold text-muted-foreground ring-1 ring-input"
 	>
 		{initials}
 	</span>

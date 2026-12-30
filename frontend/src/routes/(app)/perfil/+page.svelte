@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import AppHeader from '../../lib/components/AppHeader.svelte';
-	import Avatar from '../../lib/components/Avatar.svelte';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import {
 		ApiError,
 		uploadOwnAvatar,
 		type CurrentUserResponse
-	} from '../../lib/api/client';
-	import { clearLocalSession } from '../../lib/auth/oidc';
-	import { loadSessionOrRedirect } from '../../lib/auth/session';
+	} from '#lib/api/client';
+	import { clearLocalSession } from '#lib/auth/oidc';
+	import { sessionStore } from '#lib/auth/session.svelte';
 
 	type PageStatus = 'loading' | 'ready' | 'forbidden' | 'error';
 
@@ -43,7 +42,7 @@
 		status = 'loading';
 		pageError = '';
 		try {
-			const current = await loadSessionOrRedirect();
+			const current = sessionStore.session;
 			if (!current) return;
 			session = current;
 			status = 'ready';
@@ -128,94 +127,89 @@
 	<title>Mi perfil — SCISIE</title>
 </svelte:head>
 
-<div class="min-h-screen bg-slate-100">
-	{#if session && status !== 'loading'}
-		<AppHeader {session} current="perfil" />
-	{/if}
-
-	<main class="mx-auto max-w-3xl px-6 py-8">
+	<div>
 		{#if status === 'loading'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Cargando tu perfil…</h1>
-				<p class="mt-3 text-slate-600">Verificando sesión en authz-service.</p>
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Cargando tu perfil…</h1>
+				<p class="mt-3 text-muted-foreground">Verificando sesión en authz-service.</p>
 			</section>
 		{:else if status === 'forbidden'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">Acceso bloqueado</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">Acceso bloqueado</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<a
 					href="/"
-					class="mt-6 inline-block rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+					class="mt-6 inline-block rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
 				>
 					Volver al inicio
 				</a>
 			</section>
 		{:else if status === 'error'}
-			<section class="rounded-xl bg-white p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-slate-900">No se pudo cargar tu perfil</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+			<section class="rounded-xl bg-surface p-8 shadow-sm">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
+				<h1 class="mt-2 text-2xl font-bold text-foreground">No se pudo cargar tu perfil</h1>
+				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
 					{pageError}
 				</p>
 				<button
 					type="button"
 					onclick={load}
-					class="mt-6 rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800"
+					class="mt-6 rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
 				>
 					Reintentar
 				</button>
 			</section>
 		{:else if status === 'ready' && session}
-			<section class="rounded-xl bg-white p-6 shadow-sm sm:p-8">
-				<p class="text-sm font-semibold tracking-wide text-sky-700 uppercase">Cuenta</p>
-				<h1 class="mt-1 text-2xl font-bold text-slate-900">Mi perfil</h1>
-				<p class="mt-2 text-sm text-slate-600">
+			<section class="rounded-xl bg-surface p-6 shadow-sm sm:p-8">
+				<p class="text-sm font-semibold tracking-wide text-primary uppercase">Cuenta</p>
+				<h1 class="mt-1 text-2xl font-bold text-foreground">Mi perfil</h1>
+				<p class="mt-2 text-sm text-muted-foreground">
 					Consulta tus datos de identidad y actualiza tu avatar. Tu rol y tu estado son de solo
 					lectura en esta vista: solo un administrador puede modificarlos desde Gestión de usuarios.
 				</p>
 
-				<div class="mt-6 flex flex-wrap items-center gap-6 rounded-xl border border-slate-200 bg-slate-50 p-5">
+				<div class="mt-6 flex flex-wrap items-center gap-6 rounded-xl border border-border bg-surface-muted p-5">
 					<Avatar avatar={session.avatar} own name={session.nombre ?? ''} size="lg" />
 					<div class="min-w-[240px] flex-1">
-						<p class="text-lg font-semibold text-slate-900">{session.nombre || 'Usuario'}</p>
-						<p class="text-sm break-all text-slate-600">{session.email}</p>
+						<p class="text-lg font-semibold text-foreground">{session.nombre || 'Usuario'}</p>
+						<p class="text-sm break-all text-muted-foreground">{session.email}</p>
 						{#if session.avatar}
-							<p class="mt-2 text-xs text-slate-500">
+							<p class="mt-2 text-xs text-muted-foreground">
 								{session.avatar.mime} · {avatarSizeKb} KB
 								{#if avatarUpdatedLabel}
 									· actualizado el {avatarUpdatedLabel}
 								{/if}
 							</p>
 						{:else}
-							<p class="mt-2 text-xs text-slate-500">Aún no tienes avatar; se muestra tu inicial.</p>
+							<p class="mt-2 text-xs text-muted-foreground">Aún no tienes avatar; se muestra tu inicial.</p>
 						{/if}
 					</div>
 				</div>
 
-				<form onsubmit={handleSubmit} class="mt-6 space-y-4 rounded-xl border border-slate-200 p-5">
-					<h2 class="text-lg font-semibold text-slate-900">Actualizar avatar</h2>
-					<p class="text-sm text-slate-600">
+				<form onsubmit={handleSubmit} class="mt-6 space-y-4 rounded-xl border border-border p-5">
+					<h2 class="text-lg font-semibold text-foreground">Actualizar avatar</h2>
+					<p class="text-sm text-muted-foreground">
 						Formatos admitidos: PNG, JPEG o WebP, con un máximo de 512 KB. El servidor valida la
 						firma y decodifica la imagen; no se aceptan SVG ni contenido activo.
 					</p>
 
 					{#if uploadError}
-						<p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+						<p role="alert" class="rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger-foreground">
 							{uploadError}
 						</p>
 					{/if}
 					{#if successMessage}
-						<p role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+						<p role="status" class="rounded-lg border border-success-border bg-success-muted px-3 py-2 text-sm text-success-foreground">
 							{successMessage}
 						</p>
 					{/if}
 
 					<div>
-						<label for="avatar-file" class="block text-sm font-medium text-slate-700">
+						<label for="avatar-file" class="block text-sm font-medium text-foreground">
 							Imagen del avatar
 						</label>
 						<input
@@ -225,7 +219,7 @@
 							accept="image/png,image/jpeg,image/webp"
 							onchange={handleFileChange}
 							disabled={uploading}
-							class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-700 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-sky-800 disabled:opacity-60"
+							class="mt-1 block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-emphasis-foreground hover:file:bg-primary disabled:opacity-60"
 						/>
 					</div>
 
@@ -233,46 +227,46 @@
 						<button
 							type="submit"
 							disabled={uploading || !selectedFile}
-							class="rounded-lg bg-sky-700 px-4 py-2.5 font-medium text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
+							class="rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
 						>
 							{uploading ? 'Subiendo avatar…' : 'Guardar avatar'}
 						</button>
 						<a
 							href="/"
-							class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+							class="rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
 						>
 							Volver al inicio
 						</a>
 					</div>
 				</form>
 
-				<dl class="mt-6 grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+				<dl class="mt-6 grid gap-4 rounded-lg border border-border bg-surface-muted p-4 sm:grid-cols-2">
 					<div>
-						<dt class="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+						<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 							Identificador (sub)
 						</dt>
-						<dd class="mt-1 font-mono text-sm break-all text-slate-900">{session.sub}</dd>
+						<dd class="mt-1 font-mono text-sm break-all text-foreground">{session.sub}</dd>
 					</div>
 					{#if session.estado}
 						<div>
-							<dt class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Estado</dt>
-							<dd class="mt-1 text-sm text-slate-900">{session.estado}</dd>
+							<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Estado</dt>
+							<dd class="mt-1 text-sm text-foreground">{session.estado}</dd>
 						</div>
 					{/if}
 					{#if session.roles}
 						<div class="sm:col-span-2">
-							<dt class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Roles</dt>
+							<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Roles</dt>
 							<dd class="mt-1 flex flex-wrap gap-1.5">
 								{#each session.roles as role (role.id)}
 									<span
 										class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 {role.activo
-											? 'bg-sky-50 text-sky-800 ring-sky-200'
-											: 'bg-slate-100 text-slate-500 ring-slate-200'}"
+											? 'bg-primary-muted text-primary ring-primary-border'
+											: 'bg-surface-muted text-muted-foreground ring-border'}"
 									>
 										{role.nombre}{role.activo ? '' : ' (inactivo)'}
 									</span>
 								{:else}
-									<span class="text-sm text-slate-500">Sin roles asignados</span>
+									<span class="text-sm text-muted-foreground">Sin roles asignados</span>
 								{/each}
 							</dd>
 						</div>
@@ -280,5 +274,4 @@
 				</dl>
 			</section>
 		{/if}
-	</main>
-</div>
+	</div>

@@ -8,7 +8,7 @@ Este repositorio contiene el esqueleto inicial del proyecto:
   - `cmd/authz-service` — puerto por defecto `8101` (`AUTHZ_ADDR`)
   - `cmd/core-api` — puerto por defecto `8102` (`CORE_ADDR`)
   - `cmd/communication-service` — puerto por defecto `8103` (`COMM_ADDR`)
-- `frontend/`: SvelteKit 3 + Svelte 5 + TypeScript + Tailwind CSS en modo SPA (`adapter-static`), con npm. Incluye login OIDC Authorization Code + PKCE contra Rauthy, ruta protegida `/` que consulta `authz-service` y cierre de sesión.
+- `frontend/`: SvelteKit 3 + Svelte 5 + TypeScript + Tailwind CSS en modo SPA (`adapter-static`), con npm. Incluye login OIDC Authorization Code + PKCE contra Rauthy, shell común con navegación por permiso y cierre de sesión; las páginas internas consultan `authz-service` y `core-api`.
 
 ## Requisitos
 
@@ -203,6 +203,23 @@ npm run preview   # previsualizar build
 
 El frontend se sirve como archivos estáticos (`build/index.html` como respaldo para rutas SPA).
 
+### Estructura de la interfaz
+
+Todas las páginas internas comparten un mismo *shell* definido en el grupo de rutas
+`src/routes/(app)`: barra lateral de navegación, barra superior con el título de la
+sección y la zona de usuario, y área de contenido. La sesión se carga una sola vez en
+ese layout (y se refresca al navegar); el login y el callback OIDC quedan fuera.
+
+La apariencia sale de un sistema de componentes documentado en
+`../docs/03-diseno/sistema-componentes.md`: tokens de diseño en
+`src/lib/design/tokens.css`, primitivas en `src/lib/components/ui/`, estructura en
+`layout/` y patrones de negocio en `domain/`. Las páginas no usan clases de paleta ni
+importan iconos directamente. En desarrollo, `/ui` muestra el catálogo visual de las
+primitivas (no se incluye en el build de producción).
+
+Dependencias de interfaz: `bits-ui` (diálogo y menú desplegable) y `@lucide/svelte`
+(iconos, siempre a través de `Icon.svelte`).
+
 Variables públicas del frontend (Vite las incrusta en el bundle; no poner secretos en ellas):
 
 | Variable | Uso | Valor por defecto |
@@ -276,4 +293,5 @@ La documentación del proyecto está en `../docs/`:
 - El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
 - Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes/dashboard, alertas y `communication-service`.
 - `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
-- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes.
+- **Shell y sistema de componentes (rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias, iconos centralizados y sesión cargada una sola vez; catálogo visual `/ui` solo en desarrollo.
+- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y adaptar `/catalogos`, `/admin/*` y `/perfil` a las primitivas del sistema.
