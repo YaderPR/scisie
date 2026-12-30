@@ -7,13 +7,17 @@
 	let {
 		session,
 		current
-	}: { session: CurrentUserResponse; current: 'perfil' | 'usuarios' | 'roles' | 'catalogos' } = $props();
+	}: {
+		session: CurrentUserResponse;
+		current: 'perfil' | 'usuarios' | 'roles' | 'catalogos' | 'equipos';
+	} = $props();
 
 	let loggingOut = $state(false);
 
 	const canManageUsers = $derived(Boolean(session.permisos?.includes('usuarios.gestionar')));
 	const canManageRoles = $derived(Boolean(session.permisos?.includes('roles.gestionar')));
 	const canManageCatalogs = $derived(Boolean(session.permisos?.includes('catalogos.gestionar')));
+	const canViewEquipos = $derived(Boolean(session.permisos?.includes('equipos.ver')));
 
 	async function handleLogout() {
 		loggingOut = true;
@@ -60,6 +64,17 @@
 							: 'text-slate-700 hover:bg-slate-100'}"
 					>
 						Roles y permisos
+					</a>
+				{/if}
+				{#if canViewEquipos}
+					<a
+						href="/equipos"
+						aria-current={current === 'equipos' ? 'page' : undefined}
+						class="rounded-lg px-3 py-1.5 text-sm font-medium {current === 'equipos'
+							? 'bg-sky-700 text-white'
+							: 'text-slate-700 hover:bg-slate-100'}"
+					>
+						Equipos
 					</a>
 				{/if}
 				{#if canManageCatalogs}

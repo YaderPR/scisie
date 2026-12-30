@@ -92,7 +92,7 @@ func main() {
 	)
 
 	register := func(router *gin.Engine) {
-		core.RegisterRoutes(router, validator, authorizer, service, logger)
+		core.RegisterRoutes(router, validator, authorizer, service, service, logger)
 	}
 	if err := httpserver.Run(config.Address("CORE_ADDR", ":8102"), logger, register); err != nil {
 		logger.Error("el servicio terminó con error", "error", err)
