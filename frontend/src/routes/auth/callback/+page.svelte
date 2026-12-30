@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { clearSessionHint, completeSignIn } from '../../../lib/auth/oidc';
+	import { consumeReturnTo } from '../../../lib/auth/return-to';
 
 	onMount(() => {
 		void complete();
@@ -10,7 +11,7 @@
 	async function complete() {
 		try {
 			await completeSignIn();
-			await goto('/', { replace: true });
+			await goto(consumeReturnTo() ?? '/', { replace: true });
 		} catch {
 			clearSessionHint();
 			await goto('/login?error=1', { replace: true });

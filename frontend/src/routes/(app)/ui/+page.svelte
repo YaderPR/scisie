@@ -8,6 +8,8 @@
 	import Textarea from '#lib/components/ui/Textarea.svelte';
 	import Select from '#lib/components/ui/Select.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
+	import FileInput from '#lib/components/ui/FileInput.svelte';
+	import Tabs from '#lib/components/ui/Tabs.svelte';
 	import Table, { type TableColumn } from '#lib/components/ui/Table.svelte';
 	import Pagination from '#lib/components/ui/Pagination.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
@@ -47,6 +49,7 @@
 	let pagina = $state(2);
 	let sort = $state('codigo');
 	let direction = $state<'asc' | 'desc'>('asc');
+	let tab = $state('general');
 </script>
 
 <svelte:head>
@@ -96,9 +99,34 @@
 				<FormField label="Casilla" htmlFor="ui-checkbox">
 					<Checkbox inputId="ui-checkbox" bind:checked label="Acepto continuar" />
 				</FormField>
+				<FormField label="Archivo" htmlFor="ui-file" hint="PNG o JPEG">
+					<FileInput inputId="ui-file" accept="image/png,image/jpeg" />
+				</FormField>
 				<FormField label="Área de texto" htmlFor="ui-textarea" class="sm:col-span-2">
 					<Textarea inputId="ui-textarea" bind:value={texto} rows={2} />
 				</FormField>
+			</div>
+		</Card>
+
+		<Card title="Pestañas">
+			<Tabs
+				class="mt-4"
+				label="Secciones de ejemplo"
+				panelId="ui-tabs"
+				value={tab}
+				onchange={(key) => (tab = key)}
+				items={[
+					{ key: 'general', label: 'General', count: 3 },
+					{ key: 'historial', label: 'Historial' }
+				]}
+			/>
+			<div
+				id="ui-tabs"
+				role="tabpanel"
+				aria-labelledby={`ui-tabs-tab-${tab}`}
+				class="mt-4 text-sm text-muted-foreground"
+			>
+				Panel activo: {tab}
 			</div>
 		</Card>
 

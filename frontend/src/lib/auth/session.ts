@@ -1,10 +1,14 @@
 import { goto } from '$app/navigation';
 import { ApiError, fetchCurrentUser, type CurrentUserResponse } from '../api/client';
 import { clearLocalSession, getCurrentUser, hasSessionHint, restoreSession } from './oidc';
+import { rememberCurrentLocation } from './return-to';
 
 // Intenta restaurar la sesión con prompt=none tras una recarga; si no hay
-// sesión en Rauthy, limpia la pista local y manda al login.
+// sesión en Rauthy, limpia la pista local y manda al login. Antes de salir se
+// recuerda la ruta actual: la restauración pasa por Rauthy y vuelve por
+// `/auth/callback`, que es quien consume el destino guardado.
 export async function restoreOrLogin(): Promise<void> {
+	rememberCurrentLocation();
 	if (hasSessionHint()) {
 		try {
 			await restoreSession();
@@ -30,6 +34,7 @@ export async function loadSessionOrRedirect(): Promise<CurrentUserResponse | nul
 		return await fetchCurrentUser();
 	} catch (error) {
 		if (error instanceof ApiError && error.status === 401) {
+			rememberCurrentLocation();
 			await clearLocalSession();
 			await goto('/login?error=1', { replace: true });
 			return null;

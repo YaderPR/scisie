@@ -56,11 +56,10 @@
 		{@render children?.()}
 	</a>
 {:else}
-	<button {type} class={classes} {disabled} {onclick}>
+	<button {type} class={classes} disabled={isDisabled} aria-busy={loading || undefined} {onclick}>
 		{#if loading}
 			<Spinner size="sm" />
-		{:else}
-			{@render children?.()}
 		{/if}
+		{@render children?.()}
 	</button>
 {/if}

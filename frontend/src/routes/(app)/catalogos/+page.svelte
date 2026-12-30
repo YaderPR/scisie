@@ -22,10 +22,27 @@
 		type Ubicacion
 	} from '#lib/api/client';
 	import { clearLocalSession } from '#lib/auth/oidc';
+	import { rememberCurrentLocation } from '#lib/auth/return-to';
 	import { sessionStore } from '#lib/auth/session.svelte';
+	import FormField from '#lib/components/domain/FormField.svelte';
+	import PageHeader from '#lib/components/domain/PageHeader.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import Checkbox from '#lib/components/ui/Checkbox.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Select from '#lib/components/ui/Select.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import Table, { type TableColumn } from '#lib/components/ui/Table.svelte';
+	import Tabs, { type TabItem } from '#lib/components/ui/Tabs.svelte';
+	import { toast } from '#lib/design/toast.svelte';
 
 	type PageStatus = 'loading' | 'ready' | 'forbidden' | 'error';
 	type TabKey = 'categorias' | 'ubicaciones' | 'departamentos' | 'responsables';
+	type CatalogField = 'nombre' | 'edificio' | 'nombre_completo' | 'cargo' | 'departamento';
 
 	interface TabMeta {
 		key: TabKey;
@@ -97,10 +114,42 @@
 			'Personas encargadas de equipos. No necesitan ser usuarios del sistema y siempre pertenecen a un departamento activo.'
 	};
 
+	const PANEL_ID = 'catalogo-panel';
+
+	const CATEGORIA_COLUMNS: TableColumn[] = [
+		{ key: 'nombre', label: 'Nombre' },
+		{ key: 'descripcion', label: 'Descripción' },
+		{ key: 'estado', label: 'Estado' },
+		{ key: 'acciones', label: 'Acciones', align: 'right' }
+	];
+
+	const UBICACION_COLUMNS: TableColumn[] = [
+		{ key: 'nombre', label: 'Nombre' },
+		{ key: 'edificio', label: 'Edificio' },
+		{ key: 'piso', label: 'Piso' },
+		{ key: 'descripcion', label: 'Descripción' },
+		{ key: 'estado', label: 'Estado' },
+		{ key: 'acciones', label: 'Acciones', align: 'right' }
+	];
+
+	const DEPARTAMENTO_COLUMNS: TableColumn[] = [
+		{ key: 'nombre', label: 'Nombre' },
+		{ key: 'descripcion', label: 'Descripción' },
+		{ key: 'estado', label: 'Estado' },
+		{ key: 'acciones', label: 'Acciones', align: 'right' }
+	];
+
+	const RESPONSABLE_COLUMNS: TableColumn[] = [
+		{ key: 'nombre_completo', label: 'Nombre completo' },
+		{ key: 'cargo', label: 'Cargo' },
+		{ key: 'departamento', label: 'Departamento' },
+		{ key: 'estado', label: 'Estado' },
+		{ key: 'acciones', label: 'Acciones', align: 'right' }
+	];
+
 	let status = $state<PageStatus>('loading');
 	let session = $state<CurrentUserResponse | null>(null);
 	let pageError = $state('');
-	let successMessage = $state('');
 
 	let activeTab = $state<TabKey>('categorias');
 	let categorias = $state<Categoria[]>([]);
@@ -122,6 +171,7 @@
 	let confirmDeactivate = $state(false);
 	let submitting = $state(false);
 	let formError = $state('');
+	let fieldErrors = $state<Partial<Record<CatalogField, string>>>({});
 
 	const counts = $derived<Record<TabKey, number>>({
 		categorias: categorias.length,
@@ -130,13 +180,19 @@
 		responsables: responsables.length
 	});
 
+	const tabItems = $derived<TabItem[]>(
+		TABS.map((tab) => ({ key: tab.key, label: tab.label, count: counts[tab.key] }))
+	);
+
 	const activeTabMeta = $derived(TABS.find((tab) => tab.key === activeTab) ?? TABS[0]);
 	const activeTabLabel = $derived(activeTabMeta.label);
+	const formTitle = $derived(
+		editingId !== null ? activeTabMeta.editLabel : activeTabMeta.newLabel
+	);
 	const isEditing = $derived(editingId !== null);
 	const needsDeactivateConfirm = $derived(
 		Boolean(isEditing && editingActivoOriginal && !formActivo)
 	);
-	const canSubmit = $derived(!submitting && (!needsDeactivateConfirm || confirmDeactivate));
 	const departamentoOptions = $derived(
 		departamentos.filter((item) => item.activo || item.id === formDepartamentoId)
 	);
@@ -201,7 +257,7 @@
 		formOpen = false;
 		editingId = null;
 		formError = '';
-		successMessage = '';
+		fieldErrors = {};
 	}
 
 	function resetForm() {
@@ -216,12 +272,12 @@
 		editingActivoOriginal = true;
 		confirmDeactivate = false;
 		formError = '';
+		fieldErrors = {};
 	}
 
 	function openCreate() {
 		resetForm();
 		editingId = null;
-		successMessage = '';
 		formOpen = true;
 	}
 
@@ -230,7 +286,6 @@
 		editingId = id;
 		editingActivoOriginal = activo;
 		formActivo = activo;
-		successMessage = '';
 		formOpen = true;
 	}
 
@@ -266,20 +321,30 @@
 		formOpen = false;
 		editingId = null;
 		formError = '';
+		fieldErrors = {};
 	}
 
-	function validateForm(): string {
+	function clearFieldError(field: CatalogField) {
+		if (!fieldErrors[field]) return;
+		const next = { ...fieldErrors };
+		delete next[field];
+		fieldErrors = next;
+	}
+
+	function validateForm(): boolean {
+		const errors: Partial<Record<CatalogField, string>> = {};
 		if (activeTab === 'responsables') {
-			if (!formNombreCompleto.trim()) return 'El nombre completo es obligatorio.';
-			if (!formCargo.trim()) return 'El cargo es obligatorio.';
-			if (!formDepartamentoId) return 'Debes seleccionar un departamento.';
-			return '';
+			if (!formNombreCompleto.trim()) errors.nombre_completo = 'El nombre completo es obligatorio.';
+			if (!formCargo.trim()) errors.cargo = 'El cargo es obligatorio.';
+			if (!formDepartamentoId) errors.departamento = 'Debes seleccionar un departamento.';
+		} else {
+			if (!formNombre.trim()) errors.nombre = 'El nombre es obligatorio.';
+			if (activeTab === 'ubicaciones' && !formEdificio.trim()) {
+				errors.edificio = 'El edificio es obligatorio.';
+			}
 		}
-		if (!formNombre.trim()) return 'El nombre es obligatorio.';
-		if (activeTab === 'ubicaciones' && !formEdificio.trim()) {
-			return 'El edificio es obligatorio.';
-		}
-		return '';
+		fieldErrors = errors;
+		return Object.keys(errors).length === 0;
 	}
 
 	async function saveCurrent(): Promise<{ nombre: string; activo: boolean }> {
@@ -345,29 +410,29 @@
 		event.preventDefault();
 		formError = '';
 
-		const validation = validateForm();
-		if (validation) {
-			formError = validation;
-			return;
-		}
+		if (!validateForm()) return;
 		if (needsDeactivateConfirm && !confirmDeactivate) {
 			formError = 'Debes confirmar la desactivación del registro.';
 			return;
 		}
 
 		const wasEditing = isEditing;
+		const meta = activeTabMeta;
 		submitting = true;
 		try {
 			const saved = await saveCurrent();
+			const message = wasEditing
+				? `${meta.noun} «${saved.nombre}» ${saved.activo ? meta.updatedWord : meta.deactivatedWord}.`
+				: `${meta.noun} «${saved.nombre}» ${meta.createdWord}.`;
 			formOpen = false;
 			editingId = null;
-			successMessage = wasEditing
-				? `${activeTabMeta.noun} «${saved.nombre}» ${saved.activo ? activeTabMeta.updatedWord : activeTabMeta.deactivatedWord}.`
-				: `${activeTabMeta.noun} «${saved.nombre}» ${activeTabMeta.createdWord}.`;
 			try {
 				await refreshCatalogs();
-			} catch {
-				successMessage += ' Recarga la página para actualizar la lista.';
+				toast.success(message);
+			} catch (refreshError) {
+				if (!(await handleSubmitError(refreshError))) {
+					toast.warning(`${message} Recarga la página para actualizar la lista.`);
+				}
 			}
 		} catch (error) {
 			if (!(await handleSubmitError(error))) {
@@ -384,6 +449,7 @@
 	async function handleSubmitError(error: unknown): Promise<boolean> {
 		if (!(error instanceof ApiError)) return false;
 		if (error.status === 401) {
+			rememberCurrentLocation();
 			await clearLocalSession();
 			await goto('/login?error=1', { replace: true });
 			return true;
@@ -396,530 +462,352 @@
 		}
 		return false;
 	}
-
 </script>
 
 <svelte:head>
 	<title>Catálogos — SCISIE</title>
 </svelte:head>
 
-	<div>
-		{#if status === 'loading'}
-			<section class="rounded-xl bg-surface p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-foreground">Cargando catálogos…</h1>
-				<p class="mt-3 text-muted-foreground">Verificando sesión y permisos en authz-service.</p>
-			</section>
-		{:else if status === 'forbidden'}
-			<section class="rounded-xl bg-surface p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-foreground">Acceso denegado</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
-					{pageError}
-				</p>
-				<a
-					href="/"
-					class="mt-6 inline-block rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted"
-				>
-					Volver al inicio
-				</a>
-			</section>
-		{:else if status === 'error'}
-			<section class="rounded-xl bg-surface p-8 shadow-sm">
-				<p class="text-sm font-semibold tracking-wide text-primary uppercase">SCISIE</p>
-				<h1 class="mt-2 text-2xl font-bold text-foreground">No se pudieron cargar los catálogos</h1>
-				<p role="alert" class="mt-3 rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-danger-foreground">
-					{pageError}
-				</p>
-				<button
-					type="button"
-					onclick={load}
-					class="mt-6 rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
-				>
-					Reintentar
-				</button>
-			</section>
-		{:else if status === 'ready' && session}
-			<section class="rounded-xl bg-surface p-6 shadow-sm">
-				<div class="flex flex-wrap items-start justify-between gap-4">
-					<div>
-						<p class="text-sm font-semibold tracking-wide text-primary uppercase">Inventario</p>
-						<h1 class="mt-1 text-2xl font-bold text-foreground">Catálogos</h1>
-						<p class="mt-2 max-w-2xl text-sm text-muted-foreground">
-							Categorías, ubicaciones, departamentos y responsables base para registrar equipos. Los
-							registros nunca se eliminan físicamente: se desactivan para conservar la trazabilidad
-							histórica.
-						</p>
-					</div>
-					<button
-						type="button"
-						onclick={openCreate}
-						class="rounded-lg bg-primary px-4 py-2.5 font-medium text-emphasis-foreground transition hover:bg-primary/90"
-					>
-						{activeTabMeta.newLabel}
-					</button>
-				</div>
+{#if status === 'loading'}
+	<PageHeader title="Catálogos" eyebrow="Inventario" />
+	<Card class="mt-6">
+		<p class="text-sm text-muted-foreground">Cargando catálogos…</p>
+		<Skeleton class="mt-4" variant="row" count={5} />
+	</Card>
+{:else if status === 'forbidden'}
+	<Card title="Acceso denegado">
+		<Alert variant="danger">{pageError}</Alert>
+		<Button href="/" variant="outline" class="mt-4">Volver al inicio</Button>
+	</Card>
+{:else if status === 'error'}
+	<Card title="No se pudieron cargar los catálogos">
+		<Alert variant="danger">{pageError}</Alert>
+		<Button class="mt-4" onclick={load}>Reintentar</Button>
+	</Card>
+{:else if status === 'ready' && session}
+	<PageHeader
+		title="Catálogos"
+		eyebrow="Inventario"
+		description="Categorías, ubicaciones, departamentos y responsables base para registrar equipos. Los registros nunca se eliminan físicamente: se desactivan para conservar la trazabilidad histórica."
+	>
+		<Button onclick={openCreate}>{activeTabMeta.newLabel}</Button>
+	</PageHeader>
 
-				<div
-					role="tablist"
-					aria-label="Catálogos del inventario"
-					class="mt-5 flex flex-wrap gap-2 border-b border-border pb-3"
-				>
-					{#each TABS as tab (tab.key)}
-						<button
-							type="button"
-							role="tab"
-							aria-selected={activeTab === tab.key}
-							onclick={() => selectTab(tab.key)}
-							class="rounded-lg px-3 py-1.5 text-sm font-medium transition {activeTab === tab.key
-								? 'bg-primary text-emphasis-foreground'
-								: 'bg-surface-muted text-foreground hover:bg-border'}"
-						>
-							{tab.label}
-							<span
-								class="ml-1 rounded-full px-1.5 text-xs {activeTab === tab.key
-									? 'bg-primary text-emphasis-foreground'
-									: 'bg-surface text-muted-foreground ring-1 ring-border'}"
-							>
-								{counts[tab.key]}
-							</span>
-						</button>
+	<Tabs
+		label="Catálogos del inventario"
+		items={tabItems}
+		value={activeTab}
+		panelId={PANEL_ID}
+		onchange={(key) => selectTab(key as TabKey)}
+		class="mt-5"
+	/>
+
+	<p class="mt-4 text-sm text-muted-foreground">{TAB_DESCRIPTIONS[activeTab]}</p>
+
+	<div
+		id={PANEL_ID}
+		role="tabpanel"
+		aria-labelledby={`${PANEL_ID}-tab-${activeTab}`}
+		class="mt-6"
+	>
+		<h2 class="text-lg font-semibold text-foreground">{activeTabLabel}</h2>
+
+		{#if activeTab === 'categorias'}
+			{#if categorias.length === 0}
+				<EmptyState
+					class="mt-3"
+					icon="layers"
+					title="No hay categorías registradas."
+				/>
+			{:else}
+				<Table class="mt-3 min-w-[620px]" columns={CATEGORIA_COLUMNS}>
+					{#each categorias as item (item.id)}
+						<tr class="border-b border-border align-top last:border-b-0">
+							<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+							<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
+							<td class="px-3 py-3">
+								<Badge variant={item.activo ? 'success' : 'danger'}>
+									{item.activo ? 'activo' : 'inactivo'}
+								</Badge>
+							</td>
+							<td class="px-3 py-3 text-right">
+								<Button size="sm" variant="outline" onclick={() => openEditCategoria(item)}>
+									Editar
+								</Button>
+							</td>
+						</tr>
 					{/each}
-				</div>
-
-				<p class="mt-4 text-sm text-muted-foreground">{TAB_DESCRIPTIONS[activeTab]}</p>
-
-				{#if successMessage}
-					<p
-						role="status"
-						class="mt-4 rounded-lg border border-success-border bg-success-muted px-3 py-2 text-sm text-success-foreground"
-					>
-						{successMessage}
-					</p>
-				{/if}
-
-				{#if formOpen}
-					<form
-						onsubmit={handleSubmit}
-						class="mt-6 space-y-5 rounded-xl border border-border bg-surface-muted p-5"
-					>
-						<h2 class="text-lg font-semibold text-foreground">
-							{isEditing ? activeTabMeta.editLabel : activeTabMeta.newLabel}
-						</h2>
-
-						{#if formError}
-							<p
-								role="alert"
-								class="rounded-lg border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger-foreground"
-							>
-								{formError}
-							</p>
-						{/if}
-
-						{#if activeTab === 'categorias' || activeTab === 'departamentos'}
-							<div class="grid gap-4 sm:grid-cols-2">
-								<div>
-									<label for="catalogo-nombre" class="block text-sm font-medium text-foreground">
-										Nombre
-									</label>
-									<input
-										id="catalogo-nombre"
-										type="text"
-										bind:value={formNombre}
-										required
-										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div>
-									<label
-										for="catalogo-descripcion"
-										class="block text-sm font-medium text-foreground"
-									>
-										Descripción <span class="font-normal text-muted-foreground">(opcional)</span>
-									</label>
-									<input
-										id="catalogo-descripcion"
-										type="text"
-										bind:value={formDescripcion}
-										maxlength="500"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-							</div>
-						{:else if activeTab === 'ubicaciones'}
-							<div class="grid gap-4 sm:grid-cols-2">
-								<div>
-									<label for="catalogo-nombre" class="block text-sm font-medium text-foreground">
-										Nombre
-									</label>
-									<input
-										id="catalogo-nombre"
-										type="text"
-										bind:value={formNombre}
-										required
-										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div>
-									<label for="catalogo-edificio" class="block text-sm font-medium text-foreground">
-										Edificio
-									</label>
-									<input
-										id="catalogo-edificio"
-										type="text"
-										bind:value={formEdificio}
-										required
-										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div>
-									<label for="catalogo-piso" class="block text-sm font-medium text-foreground">
-										Piso <span class="font-normal text-muted-foreground">(opcional)</span>
-									</label>
-									<input
-										id="catalogo-piso"
-										type="text"
-										bind:value={formPiso}
-										maxlength="40"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div>
-									<label
-										for="catalogo-descripcion"
-										class="block text-sm font-medium text-foreground"
-									>
-										Descripción <span class="font-normal text-muted-foreground">(opcional)</span>
-									</label>
-									<input
-										id="catalogo-descripcion"
-										type="text"
-										bind:value={formDescripcion}
-										maxlength="500"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-							</div>
-						{:else}
-							<div class="grid gap-4 sm:grid-cols-2">
-								<div>
-									<label
-										for="catalogo-nombre-completo"
-										class="block text-sm font-medium text-foreground"
-									>
-										Nombre completo
-									</label>
-									<input
-										id="catalogo-nombre-completo"
-										type="text"
-										bind:value={formNombreCompleto}
-										required
-										maxlength="160"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div>
-									<label for="catalogo-cargo" class="block text-sm font-medium text-foreground">
-										Cargo
-									</label>
-									<input
-										id="catalogo-cargo"
-										type="text"
-										bind:value={formCargo}
-										required
-										maxlength="120"
-										class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-									/>
-								</div>
-								<div class="sm:col-span-2">
-									<label
-										for="catalogo-departamento"
-										class="block text-sm font-medium text-foreground"
-									>
-										Departamento
-									</label>
-									{#if activeDepartamentos.length === 0 && !isEditing}
-										<p
-											class="mt-1 rounded-lg border border-warning-border bg-warning-muted px-3 py-2 text-sm text-warning-foreground"
-										>
-											No hay departamentos activos. Crea o reactiva un departamento en la pestaña
-											«Departamentos» antes de registrar responsables.
-										</p>
-									{:else}
-										<select
-											id="catalogo-departamento"
-											bind:value={formDepartamentoId}
-											required
-											class="mt-1 w-full rounded-lg border border-input bg-surface px-3 py-2 text-foreground focus:border-primary focus:outline-none"
-										>
-											<option value="">Selecciona un departamento</option>
-											{#each departamentoOptions as departamento (departamento.id)}
-												<option value={departamento.id}>
-													{departamento.nombre}{departamento.activo ? '' : ' (inactivo)'}
-												</option>
-											{/each}
-										</select>
-									{/if}
-								</div>
-							</div>
-						{/if}
-
-						{#if isEditing}
-							<div class="space-y-3">
-								<label class="flex items-center gap-2 text-sm font-medium text-foreground">
-									<input
-										type="checkbox"
-										checked={formActivo}
-										onchange={(event) => {
-											formActivo = event.currentTarget.checked;
-											if (formActivo) confirmDeactivate = false;
-										}}
-									/>
-									Registro activo
-								</label>
-
-								{#if needsDeactivateConfirm}
-									<div
-										class="rounded-lg border border-warning-border bg-warning-muted p-3 text-sm text-warning-foreground"
-									>
-										<p>
-											Al desactivar este registro dejará de estar disponible para nuevas
-											asignaciones. Los equipos y registros históricos que ya lo referencian no se
-											modifican y podrás reactivarlo más adelante.
-										</p>
-										<label class="mt-2 flex items-start gap-2 font-medium">
-											<input type="checkbox" class="mt-0.5" bind:checked={confirmDeactivate} />
-											<span>Confirmo que deseo desactivar este registro</span>
-										</label>
-									</div>
-								{/if}
-							</div>
-						{:else}
-							<p class="text-sm text-muted-foreground">El registro se crea activo.</p>
-						{/if}
-
-						<div class="flex flex-wrap gap-3">
-							<button
-								type="submit"
-								disabled={!canSubmit}
-								class="{needsDeactivateConfirm
-									? 'bg-danger hover:bg-danger/90'
-									: 'bg-primary hover:bg-primary/90'} rounded-lg px-4 py-2.5 font-medium text-emphasis-foreground transition disabled:cursor-not-allowed disabled:opacity-60"
-							>
-								{submitting
-									? 'Guardando…'
-									: needsDeactivateConfirm
-										? 'Confirmar desactivación'
-										: isEditing
-											? 'Guardar cambios'
-											: activeTabMeta.createAction}
-							</button>
-							<button
-								type="button"
-								onclick={closeForm}
-								disabled={submitting}
-								class="rounded-lg border border-input bg-surface px-4 py-2.5 font-medium text-foreground transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
-							>
-								Cancelar
-							</button>
-						</div>
-					</form>
-				{/if}
-
-				<h2 class="mt-6 text-lg font-semibold text-foreground">{activeTabLabel}</h2>
-
-				<div class="mt-3 overflow-x-auto">
-					{#if activeTab === 'categorias'}
-						<table class="w-full min-w-[620px] border-collapse text-left text-sm">
-							<thead>
-								<tr
-									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
-								>
-									<th class="px-3 py-2 font-semibold">Nombre</th>
-									<th class="px-3 py-2 font-semibold">Descripción</th>
-									<th class="px-3 py-2 font-semibold">Estado</th>
-									<th class="px-3 py-2 text-right font-semibold">Acciones</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each categorias as item (item.id)}
-									<tr class="border-b border-border align-top">
-										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
-										<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
-										<td class="px-3 py-3">
-											<span
-												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-success-muted text-success-foreground ring-success-border'
-													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
-											>
-												{item.activo ? 'activo' : 'inactivo'}
-											</span>
-										</td>
-										<td class="px-3 py-3 text-right">
-											<button
-												type="button"
-												onclick={() => openEditCategoria(item)}
-												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
-											>
-												Editar
-											</button>
-										</td>
-									</tr>
-								{:else}
-									<tr>
-										<td colspan="4" class="px-3 py-6 text-center text-muted-foreground">
-											No hay categorías registradas.
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					{:else if activeTab === 'ubicaciones'}
-						<table class="w-full min-w-[760px] border-collapse text-left text-sm">
-							<thead>
-								<tr
-									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
-								>
-									<th class="px-3 py-2 font-semibold">Nombre</th>
-									<th class="px-3 py-2 font-semibold">Edificio</th>
-									<th class="px-3 py-2 font-semibold">Piso</th>
-									<th class="px-3 py-2 font-semibold">Descripción</th>
-									<th class="px-3 py-2 font-semibold">Estado</th>
-									<th class="px-3 py-2 text-right font-semibold">Acciones</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each ubicaciones as item (item.id)}
-									<tr class="border-b border-border align-top">
-										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
-										<td class="px-3 py-3 text-foreground">{item.edificio}</td>
-										<td class="px-3 py-3 text-foreground">{item.piso || '—'}</td>
-										<td class="max-w-xs px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
-										<td class="px-3 py-3">
-											<span
-												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-success-muted text-success-foreground ring-success-border'
-													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
-											>
-												{item.activo ? 'activo' : 'inactivo'}
-											</span>
-										</td>
-										<td class="px-3 py-3 text-right">
-											<button
-												type="button"
-												onclick={() => openEditUbicacion(item)}
-												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
-											>
-												Editar
-											</button>
-										</td>
-									</tr>
-								{:else}
-									<tr>
-										<td colspan="6" class="px-3 py-6 text-center text-muted-foreground">
-											No hay ubicaciones registradas.
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					{:else if activeTab === 'departamentos'}
-						<table class="w-full min-w-[620px] border-collapse text-left text-sm">
-							<thead>
-								<tr
-									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
-								>
-									<th class="px-3 py-2 font-semibold">Nombre</th>
-									<th class="px-3 py-2 font-semibold">Descripción</th>
-									<th class="px-3 py-2 font-semibold">Estado</th>
-									<th class="px-3 py-2 text-right font-semibold">Acciones</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each departamentos as item (item.id)}
-									<tr class="border-b border-border align-top">
-										<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
-										<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
-										<td class="px-3 py-3">
-											<span
-												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-success-muted text-success-foreground ring-success-border'
-													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
-											>
-												{item.activo ? 'activo' : 'inactivo'}
-											</span>
-										</td>
-										<td class="px-3 py-3 text-right">
-											<button
-												type="button"
-												onclick={() => openEditDepartamento(item)}
-												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
-											>
-												Editar
-											</button>
-										</td>
-									</tr>
-								{:else}
-									<tr>
-										<td colspan="4" class="px-3 py-6 text-center text-muted-foreground">
-											No hay departamentos registrados.
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					{:else}
-						<table class="w-full min-w-[760px] border-collapse text-left text-sm">
-							<thead>
-								<tr
-									class="border-b border-border text-xs tracking-wide text-muted-foreground uppercase"
-								>
-									<th class="px-3 py-2 font-semibold">Nombre completo</th>
-									<th class="px-3 py-2 font-semibold">Cargo</th>
-									<th class="px-3 py-2 font-semibold">Departamento</th>
-									<th class="px-3 py-2 font-semibold">Estado</th>
-									<th class="px-3 py-2 text-right font-semibold">Acciones</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each responsables as item (item.id)}
-									<tr class="border-b border-border align-top">
-										<td class="px-3 py-3 font-medium text-foreground">{item.nombre_completo}</td>
-										<td class="px-3 py-3 text-foreground">{item.cargo}</td>
-										<td class="px-3 py-3 text-foreground">{item.departamento_nombre || '—'}</td>
-										<td class="px-3 py-3">
-											<span
-												class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 {item.activo
-													? 'bg-success-muted text-success-foreground ring-success-border'
-													: 'bg-danger-muted text-danger-foreground ring-danger-border'}"
-											>
-												{item.activo ? 'activo' : 'inactivo'}
-											</span>
-										</td>
-										<td class="px-3 py-3 text-right">
-											<button
-												type="button"
-												onclick={() => openEditResponsable(item)}
-												class="rounded-lg border border-input bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-surface-muted"
-											>
-												Editar
-											</button>
-										</td>
-									</tr>
-								{:else}
-									<tr>
-										<td colspan="5" class="px-3 py-6 text-center text-muted-foreground">
-											No hay responsables registrados.
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					{/if}
-				</div>
-			</section>
+				</Table>
+			{/if}
+		{:else if activeTab === 'ubicaciones'}
+			{#if ubicaciones.length === 0}
+				<EmptyState class="mt-3" icon="building-2" title="No hay ubicaciones registradas." />
+			{:else}
+				<Table class="mt-3 min-w-[760px]" columns={UBICACION_COLUMNS}>
+					{#each ubicaciones as item (item.id)}
+						<tr class="border-b border-border align-top last:border-b-0">
+							<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+							<td class="px-3 py-3 text-foreground">{item.edificio}</td>
+							<td class="px-3 py-3 text-foreground">{item.piso || '—'}</td>
+							<td class="max-w-xs px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
+							<td class="px-3 py-3">
+								<Badge variant={item.activo ? 'success' : 'danger'}>
+									{item.activo ? 'activo' : 'inactivo'}
+								</Badge>
+							</td>
+							<td class="px-3 py-3 text-right">
+								<Button size="sm" variant="outline" onclick={() => openEditUbicacion(item)}>
+									Editar
+								</Button>
+							</td>
+						</tr>
+					{/each}
+				</Table>
+			{/if}
+		{:else if activeTab === 'departamentos'}
+			{#if departamentos.length === 0}
+				<EmptyState
+					class="mt-3"
+					icon="clipboard-list"
+					title="No hay departamentos registrados."
+				/>
+			{:else}
+				<Table class="mt-3 min-w-[620px]" columns={DEPARTAMENTO_COLUMNS}>
+					{#each departamentos as item (item.id)}
+						<tr class="border-b border-border align-top last:border-b-0">
+							<td class="px-3 py-3 font-medium text-foreground">{item.nombre}</td>
+							<td class="max-w-md px-3 py-3 text-foreground">{item.descripcion || '—'}</td>
+							<td class="px-3 py-3">
+								<Badge variant={item.activo ? 'success' : 'danger'}>
+									{item.activo ? 'activo' : 'inactivo'}
+								</Badge>
+							</td>
+							<td class="px-3 py-3 text-right">
+								<Button size="sm" variant="outline" onclick={() => openEditDepartamento(item)}>
+									Editar
+								</Button>
+							</td>
+						</tr>
+					{/each}
+				</Table>
+			{/if}
+		{:else}
+			{#if responsables.length === 0}
+				<EmptyState class="mt-3" icon="users" title="No hay responsables registrados." />
+			{:else}
+				<Table class="mt-3 min-w-[760px]" columns={RESPONSABLE_COLUMNS}>
+					{#each responsables as item (item.id)}
+						<tr class="border-b border-border align-top last:border-b-0">
+							<td class="px-3 py-3 font-medium text-foreground">{item.nombre_completo}</td>
+							<td class="px-3 py-3 text-foreground">{item.cargo}</td>
+							<td class="px-3 py-3 text-foreground">{item.departamento_nombre || '—'}</td>
+							<td class="px-3 py-3">
+								<Badge variant={item.activo ? 'success' : 'danger'}>
+									{item.activo ? 'activo' : 'inactivo'}
+								</Badge>
+							</td>
+							<td class="px-3 py-3 text-right">
+								<Button size="sm" variant="outline" onclick={() => openEditResponsable(item)}>
+									Editar
+								</Button>
+							</td>
+						</tr>
+					{/each}
+				</Table>
+			{/if}
 		{/if}
 	</div>
+
+	<Dialog bind:open={formOpen} title={formTitle} size="lg">
+		<form onsubmit={handleSubmit} class="space-y-4">
+			{#if formError}
+				<Alert variant="danger">{formError}</Alert>
+			{/if}
+
+			{#if activeTab === 'categorias' || activeTab === 'departamentos'}
+				<div class="grid gap-4 sm:grid-cols-2">
+					<FormField
+						label="Nombre"
+						htmlFor="catalogo-nombre"
+						required
+						error={fieldErrors.nombre}
+					>
+						<Input
+							inputId="catalogo-nombre"
+							bind:value={formNombre}
+							maxlength={120}
+							required
+							invalid={Boolean(fieldErrors.nombre)}
+							oninput={() => clearFieldError('nombre')}
+						/>
+					</FormField>
+					<FormField
+						label="Descripción"
+						htmlFor="catalogo-descripcion"
+						hint="opcional"
+					>
+						<Input
+							inputId="catalogo-descripcion"
+							bind:value={formDescripcion}
+							maxlength={500}
+						/>
+					</FormField>
+				</div>
+			{:else if activeTab === 'ubicaciones'}
+				<div class="grid gap-4 sm:grid-cols-2">
+					<FormField
+						label="Nombre"
+						htmlFor="catalogo-nombre"
+						required
+						error={fieldErrors.nombre}
+					>
+						<Input
+							inputId="catalogo-nombre"
+							bind:value={formNombre}
+							maxlength={120}
+							required
+							invalid={Boolean(fieldErrors.nombre)}
+							oninput={() => clearFieldError('nombre')}
+						/>
+					</FormField>
+					<FormField
+						label="Edificio"
+						htmlFor="catalogo-edificio"
+						required
+						error={fieldErrors.edificio}
+					>
+						<Input
+							inputId="catalogo-edificio"
+							bind:value={formEdificio}
+							maxlength={120}
+							required
+							invalid={Boolean(fieldErrors.edificio)}
+							oninput={() => clearFieldError('edificio')}
+						/>
+					</FormField>
+					<FormField label="Piso" htmlFor="catalogo-piso" hint="opcional">
+						<Input inputId="catalogo-piso" bind:value={formPiso} maxlength={40} />
+					</FormField>
+					<FormField
+						label="Descripción"
+						htmlFor="catalogo-descripcion"
+						hint="opcional"
+					>
+						<Input
+							inputId="catalogo-descripcion"
+							bind:value={formDescripcion}
+							maxlength={500}
+						/>
+					</FormField>
+				</div>
+			{:else}
+				<div class="grid gap-4 sm:grid-cols-2">
+					<FormField
+						label="Nombre completo"
+						htmlFor="catalogo-nombre-completo"
+						required
+						error={fieldErrors.nombre_completo}
+					>
+						<Input
+							inputId="catalogo-nombre-completo"
+							bind:value={formNombreCompleto}
+							maxlength={160}
+							required
+							invalid={Boolean(fieldErrors.nombre_completo)}
+							oninput={() => clearFieldError('nombre_completo')}
+						/>
+					</FormField>
+					<FormField
+						label="Cargo"
+						htmlFor="catalogo-cargo"
+						required
+						error={fieldErrors.cargo}
+					>
+						<Input
+							inputId="catalogo-cargo"
+							bind:value={formCargo}
+							maxlength={120}
+							required
+							invalid={Boolean(fieldErrors.cargo)}
+							oninput={() => clearFieldError('cargo')}
+						/>
+					</FormField>
+					<div class="sm:col-span-2">
+						{#if activeDepartamentos.length === 0 && !isEditing}
+							<Alert variant="warning">
+								No hay departamentos activos. Crea o reactiva un departamento en la pestaña
+								«Departamentos» antes de registrar responsables.
+							</Alert>
+						{:else}
+							<FormField
+								label="Departamento"
+								htmlFor="catalogo-departamento"
+								required
+								error={fieldErrors.departamento}
+							>
+								<Select
+									inputId="catalogo-departamento"
+									bind:value={formDepartamentoId}
+									placeholder="Selecciona un departamento"
+									required
+									invalid={Boolean(fieldErrors.departamento)}
+									options={departamentoOptions.map((departamento) => ({
+										value: departamento.id,
+										label: `${departamento.nombre}${departamento.activo ? '' : ' (inactivo)'}`
+									}))}
+									onchange={() => clearFieldError('departamento')}
+								/>
+							</FormField>
+						{/if}
+					</div>
+				</div>
+			{/if}
+
+			{#if isEditing}
+				<div class="space-y-3">
+					<Checkbox
+						bind:checked={formActivo}
+						label="Registro activo"
+						onchange={(event) => {
+							if ((event.currentTarget as HTMLInputElement).checked) confirmDeactivate = false;
+						}}
+					/>
+					{#if needsDeactivateConfirm}
+						<Alert variant="warning">
+							<p>
+								Al desactivar este registro dejará de estar disponible para nuevas asignaciones.
+								Los equipos y registros históricos que ya lo referencian no se modifican y podrás
+								reactivarlo más adelante.
+							</p>
+							<div class="mt-2">
+								<Checkbox
+									bind:checked={confirmDeactivate}
+									class="font-medium"
+									label="Confirmo que deseo desactivar este registro"
+								/>
+							</div>
+						</Alert>
+					{/if}
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">El registro se crea activo.</p>
+			{/if}
+
+			<div class="flex flex-wrap justify-end gap-3 pt-2">
+				<Button variant="outline" disabled={submitting} onclick={closeForm}>Cancelar</Button>
+				<Button
+					type="submit"
+					variant={needsDeactivateConfirm ? 'danger' : 'primary'}
+					loading={submitting}
+					disabled={needsDeactivateConfirm && !confirmDeactivate}
+				>
+					{needsDeactivateConfirm
+						? 'Confirmar desactivación'
+						: isEditing
+							? 'Guardar cambios'
+							: activeTabMeta.createAction}
+				</Button>
+			</div>
+		</form>
+	</Dialog>
+{/if}

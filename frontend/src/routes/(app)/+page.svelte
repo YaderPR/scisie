@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, listEquipos } from '#lib/api/client';
 	import { clearLocalSession } from '#lib/auth/oidc';
+	import { rememberCurrentLocation } from '#lib/auth/return-to';
 	import { hasPermission, sessionStore } from '#lib/auth/session.svelte';
 	import PageHeader from '#lib/components/domain/PageHeader.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
@@ -34,6 +35,7 @@
 			totalEquipos = page.total;
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 401) {
+				rememberCurrentLocation();
 				await clearLocalSession();
 				sessionStore.clear();
 				await goto('/login?error=1', { replace: true });

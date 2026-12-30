@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getCurrentUser, signIn } from '../../lib/auth/oidc';
+	import { consumeReturnTo } from '../../lib/auth/return-to';
 
 	let signingIn = $state(false);
 	let errorMessage = $state('');
@@ -17,7 +18,7 @@
 		void (async () => {
 			const user = await getCurrentUser();
 			if (user) {
-				await goto('/', { replace: true });
+				await goto(consumeReturnTo() ?? '/', { replace: true });
 			}
 		})();
 	});

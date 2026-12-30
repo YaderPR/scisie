@@ -1,4 +1,5 @@
 import { InMemoryWebStorage, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
+import { clearReturnTo } from './return-to';
 
 const issuer = (import.meta.env.VITE_OIDC_ISSUER?.trim() || 'http://localhost:8100/auth/v1/').replace(
 	/\/?$/,
@@ -84,6 +85,7 @@ export async function clearLocalSession(): Promise<void> {
 
 export async function signOut(): Promise<void> {
 	clearSessionHint();
+	clearReturnTo();
 	try {
 		await userManager.signoutRedirect();
 	} catch (error) {

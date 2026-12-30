@@ -213,9 +213,10 @@ ese layout (y se refresca al navegar); el login y el callback OIDC quedan fuera.
 La apariencia sale de un sistema de componentes documentado en
 `../docs/03-diseno/sistema-componentes.md`: tokens de diseño en
 `src/lib/design/tokens.css`, primitivas en `src/lib/components/ui/`, estructura en
-`layout/` y patrones de negocio en `domain/`. Las páginas no usan clases de paleta ni
-importan iconos directamente. En desarrollo, `/ui` muestra el catálogo visual de las
-primitivas (no se incluye en el build de producción).
+`layout/` y patrones de negocio en `domain/`. Todas las páginas internas (panel,
+equipos, catálogos, administración y perfil) están migradas a esas primitivas; no
+usan clases de paleta ni importan iconos directamente. En desarrollo, `/ui` muestra
+el catálogo visual de las primitivas (en producción redirige a `/`).
 
 Dependencias de interfaz: `bits-ui` (diálogo y menú desplegable) y `@lucide/svelte`
 (iconos, siempre a través de `Icon.svelte`).
@@ -233,7 +234,7 @@ En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:
 
 ### Autenticación OIDC (Rauthy)
 
-La SPA usa **Authorization Code + PKCE (`S256`)** con `oidc-client-ts` y un cliente público (sin `client_secret`). El access token y el ID token viven solo en memoria; `sessionStorage` guarda el estado transitorio de PKCE y una marca booleana `scisie.auth.session` (sin tokens). Al recargar se intenta restaurar la sesión con `prompt=none` por redirección de nivel superior (Rauthy bloquea iframes), y al cerrar sesión se limpia el estado local y se llama al *end-session* de Rauthy.
+La SPA usa **Authorization Code + PKCE (`S256`)** con `oidc-client-ts` y un cliente público (sin `client_secret`). El access token y el ID token viven solo en memoria; `sessionStorage` guarda el estado transitorio de PKCE, una marca booleana `scisie.auth.session` y la ruta interna pendiente `scisie.auth.returnTo` (sin tokens). Al recargar se intenta restaurar la sesión con `prompt=none` por redirección de nivel superior (Rauthy bloquea iframes), y al cerrar sesión se limpia el estado local y se llama al *end-session* de Rauthy. La ruta pretendida se valida contra URLs externas y rutas de autenticación, y el callback devuelve al usuario a ella tras iniciar sesión o restaurar la sesión.
 
 Para habilitar el login en un entorno local nuevo:
 
@@ -251,11 +252,11 @@ Para habilitar el login en un entorno local nuevo:
 
 Flujo resumido:
 
-1. `/` sin sesión redirige a `/login`; el botón de login navega al `authorize` de Rauthy con PKCE.
-2. Rauthy autentica y devuelve el código a `/auth/callback`; la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
-3. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
-4. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
-5. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
+1. Cualquier ruta interna sin sesión redirige a `/login` guardando la ruta pretendida (`pathname + search + hash`) en `sessionStorage`; el botón de login navega al `authorize` de Rauthy con PKCE.
+2. Rauthy autentica y devuelve el código a `/auth/callback`; la SPA lo canjea por tokens (solo memoria) y vuelve a la ruta pretendida o a `/`.
+3. El shell llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
+4. Al recargar, la SPA recuerda la ruta actual e intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y el callback la devuelve a la ruta recargada; si no, va a `/login` conservando el destino para el siguiente inicio de sesión.
+5. **Cerrar sesión** limpia el estado local y la ruta pendiente, invoca el *end-session* de Rauthy y vuelve a `/login`.
 
 La documentación pedagógica completa está en `../docs/07-exposicion/componentes/autenticacion-oidc.md` y `../docs/07-exposicion/componentes/authz-service.md`.
 
@@ -289,9 +290,9 @@ La documentación del proyecto está en `../docs/`:
 - **Gestión de usuarios, roles y permisos:** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40).
 - **Avatar y «Mi perfil» (RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
 - **Base de `core-api` y catálogos (RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
-- **Equipos e historial (rebanada actual, RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
+- **Equipos e historial (RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
 - El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
 - Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes/dashboard, alertas y `communication-service`.
 - `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
-- **Shell y sistema de componentes (rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias, iconos centralizados y sesión cargada una sola vez; catálogo visual `/ui` solo en desarrollo.
-- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y adaptar `/catalogos`, `/admin/*` y `/perfil` a las primitivas del sistema.
+- **Shell y sistema de componentes (pulido, rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias (`Tabs`, `FileInput`, `Checkbox` enriquecido incluidas), iconos centralizados y sesión cargada una sola vez; panel, equipos, `/catalogos`, `/admin/usuarios`, `/admin/roles` y `/perfil` migrados a las primitivas; recarga profunda y enlace directo conservan la ruta tras el flujo OIDC; catálogo visual `/ui` solo en desarrollo.
+- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y el buscador global en el top bar.

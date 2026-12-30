@@ -5,6 +5,7 @@
 		value = $bindable(''),
 		type = 'text',
 		placeholder,
+		minlength,
 		maxlength,
 		required = false,
 		disabled = false,
@@ -17,6 +18,7 @@
 		value?: string;
 		type?: string;
 		placeholder?: string;
+		minlength?: number;
 		maxlength?: number;
 		required?: boolean;
 		disabled?: boolean;
@@ -33,6 +35,7 @@
 	{type}
 	bind:value
 	{placeholder}
+	{minlength}
 	{maxlength}
 	{required}
 	{disabled}
