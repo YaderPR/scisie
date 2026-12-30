@@ -42,7 +42,7 @@ func main() {
 		SSLMode:  dbConfig.SSLMode,
 		User:     dbConfig.OwnerUser,
 		Password: dbConfig.OwnerPassword,
-	}, authzmigrations.Files, "sql")
+	}, "authz", authzmigrations.Files, "sql")
 	cancelMigration()
 	if err != nil {
 		logger.Error("no se pudieron aplicar las migraciones del esquema authz", "error", err)

@@ -20,6 +20,7 @@
 
 	const canManageUsers = $derived(Boolean(session?.permisos?.includes('usuarios.gestionar')));
 	const canManageRoles = $derived(Boolean(session?.permisos?.includes('roles.gestionar')));
+	const canManageCatalogs = $derived(Boolean(session?.permisos?.includes('catalogos.gestionar')));
 
 	onMount(() => {
 		void loadSession();
@@ -210,7 +211,7 @@
 				{/if}
 			</dl>
 
-			{#if canManageUsers || canManageRoles}
+			{#if canManageUsers || canManageRoles || canManageCatalogs}
 				<div class="mt-6 rounded-lg border border-slate-200 p-4">
 					<h2 class="text-sm font-semibold tracking-wide text-slate-500 uppercase">
 						Administración
@@ -230,6 +231,14 @@
 								class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
 							>
 								Gestionar roles y permisos
+							</a>
+						{/if}
+						{#if canManageCatalogs}
+							<a
+								href="/catalogos"
+								class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-800 transition hover:bg-slate-50"
+							>
+								Gestionar catálogos
 							</a>
 						{/if}
 					</div>

@@ -81,6 +81,26 @@ Sin token, con un token manipulado, expirado o con `iss`, `aud`, `typ` o `sub` i
 
 Además de la firma, cada petición comprueba que el usuario espejo esté activo (un usuario desactivado recibe `403` aunque su JWT siga vigente) y que posea el permiso del endpoint (`403` si no lo tiene). Si la base de datos o la Admin API de Rauthy no pueden consultarse, la petición se rechaza con `503` (RNF-20). La desactivación, degradación o desasignación del rol administrador del último administrador activo se rechaza con `409` y un mensaje de negocio (RF-40).
 
+`core-api` aplica las migraciones del esquema `core` con `goose` al arrancar usando `CORE_DB_OWNER_USER` y atiende las consultas con `CORE_DB_USER` (permisos mínimos). Para autorizar cada petición valida localmente el JWT contra el JWKS de Rauthy (`401` si falta, está mal formado, expirado o tiene firma/claims inválidos) y consulta `GET /auth/me` en `authz-service` con el mismo token del usuario para conocer su estado y permisos efectivos, sin caché, de modo que las desactivaciones y los cambios de rol se aplican de inmediato. Si `authz-service` no responde, la petición se rechaza con `503` sin devolver datos (RNF-20). Rutas actuales:
+
+| Método y ruta | Permiso | Descripción |
+|---------------|---------|-------------|
+| `GET /health` | público | Estado del servicio |
+| `GET /catalogos/categorias` | `catalogos.gestionar` o `equipos.ver` | Lista categorías (activas e inactivas) |
+| `POST /catalogos/categorias` | `catalogos.gestionar` | Crea una categoría |
+| `PUT /catalogos/categorias/:id` | `catalogos.gestionar` | Edita una categoría o la desactiva/reactiva (`activo`) |
+| `GET /catalogos/ubicaciones` | `catalogos.gestionar` o `equipos.ver` | Lista ubicaciones |
+| `POST /catalogos/ubicaciones` | `catalogos.gestionar` | Crea una ubicación (`nombre` + `edificio`; `piso` y `descripcion` opcionales) |
+| `PUT /catalogos/ubicaciones/:id` | `catalogos.gestionar` | Edita una ubicación o la desactiva/reactiva |
+| `GET /catalogos/departamentos` | `catalogos.gestionar` o `equipos.ver` | Lista departamentos |
+| `POST /catalogos/departamentos` | `catalogos.gestionar` | Crea un departamento |
+| `PUT /catalogos/departamentos/:id` | `catalogos.gestionar` | Edita un departamento o lo desactiva/reactiva |
+| `GET /catalogos/responsables` | `catalogos.gestionar` o `equipos.ver` | Lista responsables con el nombre de su departamento |
+| `POST /catalogos/responsables` | `catalogos.gestionar` | Crea un responsable (`nombre_completo`, `cargo`, `departamento_id`) |
+| `PUT /catalogos/responsables/:id` | `catalogos.gestionar` | Edita un responsable o lo desactiva/reactiva |
+
+No existe ruta `DELETE`: las bajas son lógicas (`PUT` con `activo: false`), los registros desactivados se conservan y pueden reactivarse. Los duplicados sin distinguir mayúsculas responden `409`; los errores de validación, `400`; los identificadores inexistentes o mal formados, `404`. Un responsable solo puede crearse o reasignarse a un departamento activo; si su departamento actual fue desactivado después, puede seguir editándose o desactivándose sin cambiarlo.
+
 ### Variables de entorno
 
 La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Los servicios backend comparten `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; por defecto `info`) y leen las siguientes variables; si no están definidas se usan los valores por defecto pensados para desarrollo local.
@@ -122,8 +142,14 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `CORE_DB_PORT` | Puerto de PostgreSQL | `5432` |
 | `CORE_DB_USER` | Usuario de aplicación de PostgreSQL | `core_app` |
 | `CORE_DB_APP_PASSWORD` | Contraseña de `core_app` (definida en `.env`) | sin valor por defecto |
+| `CORE_DB_OWNER_USER` | Usuario propietario (solo aplica migraciones goose) | `core_owner` |
+| `CORE_DB_OWNER_PASSWORD` | Contraseña de `core_owner` (definida en `.env`) | sin valor por defecto |
 | `CORE_DB_NAME` | Base de datos | `scisie` |
 | `CORE_DB_SSLMODE` | Modo SSL de PostgreSQL | `disable` |
+| `RAUTHY_ISSUER` | Issuer OIDC de Rauthy | `http://localhost:8100/auth/v1/` |
+| `RAUTHY_JWKS_URL` | Endpoint JWKS de Rauthy | `http://localhost:8100/auth/v1/oidc/certs` |
+| `RAUTHY_CLIENT_ID` | Client ID público del frontend | `scisie-frontend` |
+| `AUTHZ_URL` | URL base interna de `authz-service` | `http://localhost:8101` |
 | `CORE_S3_ENDPOINT` | Endpoint de MinIO/S3 | `http://localhost:9000` |
 | `CORE_S3_REGION` | Región S3 | `us-east-1` |
 | `CORE_S3_ACCESS_KEY` | Access key de MinIO para `core-api` (en `.env`) | sin valor por defecto |
@@ -153,7 +179,7 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `COMM_SMTP_FROM` | Remitente de correo | `SCISIE <no-reply@scisie.local>` |
 | `COMM_SMTP_TLS_MODE` | Modo TLS SMTP; en producción usar `starttls` o `tls` | `danger-insecure` |
 
-Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` ya usa PostgreSQL y MinIO; `core-api` y `communication-service` cargan su configuración al iniciar, pero todavía no abren conexiones ni usan esos clientes.
+Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` usa PostgreSQL y MinIO; `core-api` usa PostgreSQL (migraciones del esquema `core` y catálogos), valida JWT contra el JWKS de Rauthy y consulta a `authz-service`; `communication-service` carga su configuración al iniciar, pero todavía no abre conexiones ni usa esos clientes.
 
 ## Frontend
 
@@ -175,8 +201,9 @@ Variables públicas del frontend (Vite las incrusta en el bundle; no poner secre
 | `VITE_OIDC_ISSUER` | Issuer OIDC de Rauthy | `http://localhost:8100/auth/v1/` |
 | `VITE_OIDC_CLIENT_ID` | Client ID público del frontend | `scisie-frontend` |
 | `VITE_AUTHZ_API_BASE` | Base de la API de `authz-service` en el navegador | `/api/authz` |
+| `VITE_CORE_API_BASE` | Base de la API de `core-api` en el navegador | `/api/core` |
 
-En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:8101/*`; la misma ruta se conserva en `npm run preview`. En producción, el reverse proxy debe publicar frontend y `/api/authz/*` bajo el mismo origen. Ver `frontend/.env.example`.
+En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:8101/*` y `/api/core/*` a `http://localhost:8102/*`; las mismas rutas se conservan en `npm run preview`. En producción, el reverse proxy debe publicar frontend, `/api/authz/*` y `/api/core/*` bajo el mismo origen. Ver `frontend/.env.example`.
 
 ### Autenticación OIDC (Rauthy)
 
@@ -234,8 +261,9 @@ La documentación del proyecto está en `../docs/`:
 - La infraestructura local (PostgreSQL, MinIO, NATS, Mailpit y Rauthy) está definida en `docker-compose.yml`.
 - `authz-service` valida los JWT de Rauthy contra el JWKS real (firma, `iss`, `aud`, `exp`, `nbf`, `iat`, `typ` y `sub`) y es fail-closed ante cualquier fallo.
 - **Gestión de usuarios, roles y permisos:** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40).
-- **Avatar y «Mi perfil» (rebanada actual, RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
-- Pendiente para siguientes rebanadas: refresh token con rotación y módulos funcionales (inventario, notificaciones).
-- `core-api` y `communication-service` cargan su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones.
-- El frontend compila como SPA; faltan los módulos funcionales de inventario.
+- **Avatar y «Mi perfil» (RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
+- **Base de `core-api` y catálogos (rebanada actual, RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), gestión de equipos, auditoría y módulos funcionales (inventario completo, notificaciones).
+- `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
+- El frontend compila como SPA; faltan los módulos funcionales de equipos, seguimiento y reportes.

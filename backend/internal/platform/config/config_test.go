@@ -130,6 +130,57 @@ func TestPostgresOverrides(t *testing.T) {
 	}
 }
 
+func TestCoreDBDefaults(t *testing.T) {
+	clearEnv(t,
+		"CORE_DB_HOST", "CORE_DB_PORT", "CORE_DB_NAME", "CORE_DB_SSLMODE",
+		"CORE_DB_USER", "CORE_DB_APP_PASSWORD", "CORE_DB_OWNER_USER", "CORE_DB_OWNER_PASSWORD",
+	)
+
+	got := CoreDB()
+	if got.Host != "localhost" || got.Port != "5432" || got.Name != "scisie" || got.SSLMode != "disable" {
+		t.Fatalf("CoreDB por defecto = %+v", got)
+	}
+	if got.AppUser != "core_app" || got.AppPassword != "" {
+		t.Errorf("credenciales de aplicación por defecto = %q/%q", got.AppUser, got.AppPassword)
+	}
+	if got.OwnerUser != "core_owner" || got.OwnerPassword != "" {
+		t.Errorf("credenciales de propietario por defecto = %q/%q", got.OwnerUser, got.OwnerPassword)
+	}
+}
+
+func TestCoreDBOverrides(t *testing.T) {
+	t.Setenv("CORE_DB_HOST", "postgres.interno")
+	t.Setenv("CORE_DB_PORT", "6432")
+	t.Setenv("CORE_DB_NAME", "scisie_pruebas")
+	t.Setenv("CORE_DB_SSLMODE", "require")
+	t.Setenv("CORE_DB_USER", "otro_app")
+	t.Setenv("CORE_DB_APP_PASSWORD", "secreto-app")
+	t.Setenv("CORE_DB_OWNER_USER", "otro_owner")
+	t.Setenv("CORE_DB_OWNER_PASSWORD", "secreto-owner")
+
+	got := CoreDB()
+	if got.Host != "postgres.interno" || got.Port != "6432" || got.Name != "scisie_pruebas" || got.SSLMode != "require" {
+		t.Fatalf("CoreDB con variables = %+v", got)
+	}
+	if got.AppUser != "otro_app" || got.AppPassword != "secreto-app" {
+		t.Errorf("credenciales de aplicación = %q/%q", got.AppUser, got.AppPassword)
+	}
+	if got.OwnerUser != "otro_owner" || got.OwnerPassword != "secreto-owner" {
+		t.Errorf("credenciales de propietario = %q/%q", got.OwnerUser, got.OwnerPassword)
+	}
+}
+
+func TestAuthzURL(t *testing.T) {
+	clearEnv(t, "AUTHZ_URL")
+	if got := AuthzURL(); got != "http://localhost:8101" {
+		t.Fatalf("AuthzURL por defecto = %q", got)
+	}
+	t.Setenv("AUTHZ_URL", "http://authz.interno:8101/")
+	if got := AuthzURL(); got != "http://authz.interno:8101/" {
+		t.Fatalf("AuthzURL con variable = %q", got)
+	}
+}
+
 func TestS3Defaults(t *testing.T) {
 	clearEnv(t, "CORE_S3_ENDPOINT", "CORE_S3_REGION", "CORE_S3_ACCESS_KEY", "CORE_S3_SECRET_KEY", "CORE_S3_BUCKET", "CORE_S3_USE_PATH_STYLE")
 

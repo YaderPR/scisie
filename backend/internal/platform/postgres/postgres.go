@@ -92,15 +92,18 @@ func Pool(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 }
 
 // Migrate aplica las migraciones embebidas de un servicio usando el rol
-// propietario del esquema. El historial de goose vive dentro de authz para no
-// depender de privilegios sobre el esquema public.
-func Migrate(ctx context.Context, cfg Config, migrations embed.FS, dir string) error {
+// propietario del esquema indicado. El historial de goose vive dentro de ese
+// esquema para no depender de privilegios sobre el esquema public.
+func Migrate(ctx context.Context, cfg Config, schema string, migrations embed.FS, dir string) error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
+	if !isValidSchema(schema) {
+		return fmt.Errorf("esquema de migraciones inválido: %q", schema)
+	}
 
 	query := url.Values{}
-	query.Set("search_path", "authz")
+	query.Set("search_path", schema)
 	db, err := sql.Open("pgx", cfg.dsn(query))
 	if err != nil {
 		return fmt.Errorf("no se pudo abrir la conexión de migraciones: %w", err)
@@ -111,7 +114,7 @@ func Migrate(ctx context.Context, cfg Config, migrations embed.FS, dir string) e
 	migrateCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	if _, err := db.ExecContext(migrateCtx, "SET search_path TO authz, public"); err != nil {
+	if _, err := db.ExecContext(migrateCtx, "SET search_path TO "+schema+", public"); err != nil {
 		return fmt.Errorf("no se pudo fijar el search_path de migraciones: %w", err)
 	}
 
@@ -126,4 +129,18 @@ func Migrate(ctx context.Context, cfg Config, migrations embed.FS, dir string) e
 	}
 
 	return nil
+}
+
+// isValidSchema admite solo identificadores simples en minúsculas para evitar
+// inyectar SQL al componer el search_path.
+func isValidSchema(schema string) bool {
+	if schema == "" {
+		return false
+	}
+	for _, r := range schema {
+		if (r < 'a' || r > 'z') && r != '_' {
+			return false
+		}
+	}
+	return true
 }
