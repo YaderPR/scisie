@@ -162,6 +162,35 @@ func TestS3Overrides(t *testing.T) {
 	}
 }
 
+func TestAuthzS3Defaults(t *testing.T) {
+	clearEnv(t, "AUTHZ_S3_ENDPOINT", "AUTHZ_S3_REGION", "AUTHZ_S3_ACCESS_KEY", "AUTHZ_S3_SECRET_KEY", "AUTHZ_S3_BUCKET", "AUTHZ_S3_USE_PATH_STYLE")
+
+	got := AuthzS3()
+	if got.Endpoint != "http://localhost:9000" || got.Region != "us-east-1" || got.Bucket != "avatars" || !got.UsePathStyle {
+		t.Fatalf("AuthzS3 por defecto = %+v", got)
+	}
+	if got.AccessKey != "" || got.SecretKey != "" {
+		t.Errorf("credenciales por defecto no deben estar definidas: %+v", got)
+	}
+}
+
+func TestAuthzS3Overrides(t *testing.T) {
+	t.Setenv("AUTHZ_S3_ENDPOINT", "http://minio.interno:9000")
+	t.Setenv("AUTHZ_S3_REGION", "sa-east-1")
+	t.Setenv("AUTHZ_S3_ACCESS_KEY", "clave-de-prueba")
+	t.Setenv("AUTHZ_S3_SECRET_KEY", "secreto-de-prueba")
+	t.Setenv("AUTHZ_S3_BUCKET", "avatares-prueba")
+	t.Setenv("AUTHZ_S3_USE_PATH_STYLE", "false")
+
+	got := AuthzS3()
+	if got.Endpoint != "http://minio.interno:9000" || got.Region != "sa-east-1" || got.AccessKey != "clave-de-prueba" || got.SecretKey != "secreto-de-prueba" || got.Bucket != "avatares-prueba" {
+		t.Fatalf("AuthzS3 con variables = %+v", got)
+	}
+	if got.UsePathStyle {
+		t.Errorf("UsePathStyle = %v; se esperaba false", got.UsePathStyle)
+	}
+}
+
 func TestNATSDefaults(t *testing.T) {
 	clearEnv(t, "NATS_URL", "NATS_USER", "NATS_PASSWORD")
 

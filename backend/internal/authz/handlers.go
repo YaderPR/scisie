@@ -10,7 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const maxRequestBodyBytes = 1 << 20
+const (
+	maxRequestBodyBytes      = 1 << 20
+	maxAvatarMultipartBytes  = maxAvatarBytes + 64*1024
+	maxAvatarMultipartMemory = maxAvatarBytes + 64*1024
+)
 
 type handler struct {
 	service AuthzService
@@ -22,6 +26,7 @@ type meResponse struct {
 	Email    string    `json:"email"`
 	Nombre   string    `json:"nombre"`
 	Estado   string    `json:"estado"`
+	Avatar   *Avatar   `json:"avatar"`
 	Roles    []RoleRef `json:"roles"`
 	Permisos []string  `json:"permisos"`
 	Message  string    `json:"message"`
@@ -72,10 +77,109 @@ func (h *handler) me(c *gin.Context) {
 		Email:    identity.Email,
 		Nombre:   identity.Nombre,
 		Estado:   identity.Estado,
+		Avatar:   identity.Avatar,
 		Roles:    roles,
 		Permisos: permisos,
 		Message:  "usuario autenticado",
 	})
+}
+
+func (h *handler) getOwnAvatar(c *gin.Context) {
+	identity, ok := CurrentIdentity(c)
+	if !ok {
+		abortUnauthorized(c, "autenticación requerida")
+		return
+	}
+	h.writeAvatar(c, identity.Sub)
+}
+
+func (h *handler) updateOwnAvatar(c *gin.Context) {
+	identity, ok := CurrentIdentity(c)
+	if !ok {
+		abortUnauthorized(c, "autenticación requerida")
+		return
+	}
+	data, err := readAvatarUpload(c)
+	if err != nil {
+		h.fail(c, err, "")
+		return
+	}
+	avatar, err := h.service.UpdateAvatar(c.Request.Context(), identity.Sub, identity.Sub, data)
+	if err != nil {
+		h.fail(c, err, "Usuario no encontrado")
+		return
+	}
+	c.JSON(http.StatusOK, avatar)
+}
+
+func (h *handler) getUserAvatar(c *gin.Context) {
+	h.writeAvatar(c, c.Param("sub"))
+}
+
+func (h *handler) updateUserAvatar(c *gin.Context) {
+	identity, ok := CurrentIdentity(c)
+	if !ok {
+		abortUnauthorized(c, "autenticación requerida")
+		return
+	}
+	data, err := readAvatarUpload(c)
+	if err != nil {
+		h.fail(c, err, "")
+		return
+	}
+	avatar, err := h.service.UpdateAvatar(c.Request.Context(), identity.Sub, c.Param("sub"), data)
+	if err != nil {
+		h.fail(c, err, "Usuario no encontrado")
+		return
+	}
+	c.JSON(http.StatusOK, avatar)
+}
+
+func (h *handler) writeAvatar(c *gin.Context, sub string) {
+	avatar, data, err := h.service.GetAvatar(c.Request.Context(), sub)
+	if err != nil {
+		h.fail(c, err, "El usuario no tiene avatar")
+		return
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, avatar.Mime, data)
+}
+
+// readAvatarUpload lee el archivo del campo «avatar» con un límite estricto de
+// tamaño. El límite de bytes de la petición completa incluye el pequeño
+// sobrehead de multipart/form-data.
+func readAvatarUpload(c *gin.Context) ([]byte, error) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAvatarMultipartBytes)
+	if err := c.Request.ParseMultipartForm(maxAvatarMultipartMemory); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return nil, ErrAvatarTooLarge
+		}
+		return nil, invalid("Debe enviar el avatar como multipart/form-data en el campo «avatar»")
+	}
+	if c.Request.MultipartForm != nil {
+		defer func() { _ = c.Request.MultipartForm.RemoveAll() }()
+	}
+	file, header, err := c.Request.FormFile("avatar")
+	if err != nil {
+		return nil, invalid("Debe seleccionar una imagen en el campo «avatar»")
+	}
+	defer file.Close()
+	if header.Size > maxAvatarBytes {
+		return nil, ErrAvatarTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
+	if err != nil {
+		return nil, invalid("No se pudo leer el archivo del avatar")
+	}
+	if len(data) == 0 {
+		return nil, invalid("El archivo del avatar está vacío")
+	}
+	if len(data) > maxAvatarBytes {
+		return nil, ErrAvatarTooLarge
+	}
+	return data, nil
 }
 
 func (h *handler) listUsers(c *gin.Context) {
@@ -213,6 +317,15 @@ func (h *handler) fail(c *gin.Context, err error, notFoundMessage string) {
 			message = "El recurso solicitado no existe"
 		}
 		c.JSON(http.StatusNotFound, gin.H{"error": message})
+	case errors.Is(err, ErrAvatarNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "El usuario no tiene avatar"})
+	case errors.Is(err, ErrAvatarTooLarge):
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrStorage):
+		if h.logger != nil {
+			h.logger.Warn("almacenamiento de imágenes no disponible", "error", err)
+		}
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "El almacenamiento de imágenes no está disponible; inténtalo más tarde"})
 	case errors.Is(err, ErrEmailExists),
 		errors.Is(err, ErrRoleNameExists),
 		errors.Is(err, ErrLastAdmin),

@@ -18,11 +18,19 @@ export interface RoleRef {
 	activo: boolean;
 }
 
+export interface Avatar {
+	mime: string;
+	tamano_bytes: number;
+	sha256: string;
+	actualizado_en?: string;
+}
+
 export interface CurrentUserResponse {
 	sub: string;
 	email?: string;
 	nombre?: string;
 	estado?: 'activo' | 'inactivo';
+	avatar?: Avatar | null;
 	roles?: RoleRef[];
 	permisos?: string[];
 	message?: string;
@@ -34,6 +42,7 @@ export interface User {
 	nombre: string;
 	estado: 'activo' | 'inactivo';
 	desactivado_en?: string;
+	avatar?: Avatar | null;
 	roles: RoleRef[];
 	creado_en?: string;
 	actualizado_en?: string;
@@ -107,7 +116,7 @@ function jsonRequest(method: string, body: unknown): RequestInit {
 // el token y traduce los errores HTTP a ApiError conservando el mensaje del
 // servidor (por ejemplo, la explicación de RF-40 al intentar dejar la
 // instalación sin administradores activos).
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
 	const token = await getAccessToken();
 	if (!token) {
 		throw new ApiError(401, 'La sesión no está disponible');
@@ -140,6 +149,12 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 		throw new ApiError(response.status, await readErrorMessage(response, fallback));
 	}
 
+	return response;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+	const response = await authorizedFetch(path, init);
+
 	if (response.status === 204) {
 		return undefined as T;
 	}
@@ -148,6 +163,18 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 		return (await response.json()) as T;
 	} catch {
 		throw new ApiError(response.status, 'La respuesta del servicio no es JSON válido');
+	}
+}
+
+// Descarga un binario autenticado (por ejemplo, una imagen de avatar). El
+// binario se devuelve como Blob para mostrarlo con una URL temporal `blob:`
+// sin exponer tokens ni URLs directas a MinIO (RNF-24).
+async function apiFetchBlob(path: string): Promise<Blob> {
+	const response = await authorizedFetch(path, { headers: { Accept: 'image/*' } });
+	try {
+		return await response.blob();
+	} catch {
+		throw new ApiError(response.status, 'No se pudo leer la imagen recibida');
 	}
 }
 
@@ -184,4 +211,32 @@ export function updateRole(id: string, payload: UpdateRolePayload): Promise<Role
 export async function listPermissions(): Promise<Permission[]> {
 	const data = await apiFetch<{ permisos: Permission[] }>('/permisos');
 	return data.permisos ?? [];
+}
+
+function avatarFormData(file: File): FormData {
+	const form = new FormData();
+	form.append('avatar', file);
+	return form;
+}
+
+export function uploadOwnAvatar(file: File): Promise<Avatar> {
+	return apiFetch<Avatar>('/auth/me/avatar', {
+		method: 'PUT',
+		body: avatarFormData(file)
+	});
+}
+
+export function uploadUserAvatar(sub: string, file: File): Promise<Avatar> {
+	return apiFetch<Avatar>(`/usuarios/${encodeURIComponent(sub)}/avatar`, {
+		method: 'PUT',
+		body: avatarFormData(file)
+	});
+}
+
+export function fetchOwnAvatarBlob(): Promise<Blob> {
+	return apiFetchBlob('/auth/me/avatar');
+}
+
+export function fetchUserAvatarBlob(sub: string): Promise<Blob> {
+	return apiFetchBlob(`/usuarios/${encodeURIComponent(sub)}/avatar`);
 }

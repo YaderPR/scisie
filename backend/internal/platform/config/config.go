@@ -155,6 +155,13 @@ func S3(prefix, defaultBucket string) S3Config {
 	}
 }
 
+// AuthzS3 devuelve la configuración del bucket de avatares de authz-service.
+// Lee AUTHZ_S3_ENDPOINT, AUTHZ_S3_REGION, AUTHZ_S3_ACCESS_KEY,
+// AUTHZ_S3_SECRET_KEY, AUTHZ_S3_BUCKET y AUTHZ_S3_USE_PATH_STYLE.
+func AuthzS3() S3Config {
+	return S3("AUTHZ_S3", "avatars")
+}
+
 // NATSConfig agrupa la configuración de conexión a NATS JetStream.
 type NATSConfig struct {
 	URL      string

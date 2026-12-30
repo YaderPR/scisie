@@ -14,6 +14,7 @@ import (
 	"scisie/backend/internal/platform/logging"
 	"scisie/backend/internal/platform/postgres"
 	"scisie/backend/internal/platform/rauthy"
+	"scisie/backend/internal/platform/storage"
 	authzmigrations "scisie/backend/migrations/authz"
 )
 
@@ -70,7 +71,21 @@ func main() {
 		os.Exit(1)
 	}
 
-	service := authz.NewService(pool, rauthyClient, config.InitialAdminEmail(), logger)
+	s3Config := config.AuthzS3()
+	avatarStore, err := storage.New(storage.Config{
+		Endpoint:     s3Config.Endpoint,
+		Region:       s3Config.Region,
+		AccessKey:    s3Config.AccessKey,
+		SecretKey:    s3Config.SecretKey,
+		Bucket:       s3Config.Bucket,
+		UsePathStyle: s3Config.UsePathStyle,
+	})
+	if err != nil {
+		logger.Error("configuración del almacenamiento de avatares inválida", "error", err)
+		os.Exit(1)
+	}
+
+	service := authz.NewService(pool, rauthyClient, avatarStore, config.InitialAdminEmail(), logger)
 
 	logger.Info("validador JWT configurado",
 		"issuer", rauthyConfig.Issuer,
@@ -80,6 +95,10 @@ func main() {
 	logger.Info("esquema authz migrado y conectado",
 		"db_host", dbConfig.Host,
 		"db_name", dbConfig.Name,
+	)
+	logger.Info("almacenamiento de avatares configurado",
+		"endpoint", s3Config.Endpoint,
+		"bucket", s3Config.Bucket,
 	)
 
 	register := func(router *gin.Engine) {
