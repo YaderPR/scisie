@@ -1,17 +1,19 @@
 import { goto } from '$app/navigation';
 import { ApiError, fetchCurrentUser, type CurrentUserResponse } from '../api/client';
-import { clearLocalSession, getCurrentUser, hasSessionHint, restoreSession } from './oidc';
+import { clearLocalSession, getCurrentUser, hasSessionHint } from './oidc';
+import { trySilentRestore } from './rauthy-login';
 
-// Intenta restaurar la sesión con prompt=none tras una recarga; si no hay
-// sesión en Rauthy, limpia la pista local y manda al login.
+// Intenta restaurar la sesión con prompt=none tras una recarga, sin salir de
+// la SPA ni pasar por páginas intermedias; si no hay sesión en el IdP, limpia
+// la pista local y manda al login.
 export async function restoreOrLogin(): Promise<void> {
 	if (hasSessionHint()) {
 		try {
-			await restoreSession();
-			return;
+			if (await trySilentRestore()) return;
 		} catch {
-			await clearLocalSession();
+			// Se trata como sesión no restaurable.
 		}
+		await clearLocalSession();
 	}
 	await goto('/login', { replace: true });
 }
@@ -20,10 +22,13 @@ export async function restoreOrLogin(): Promise<void> {
 // local y redirige al login; el resto de errores (por ejemplo 403 de usuario
 // inactivo o 503 de verificación) se propagan para que la pantalla los muestre.
 export async function loadSessionOrRedirect(): Promise<CurrentUserResponse | null> {
-	const user = await getCurrentUser();
+	let user = await getCurrentUser();
 	if (!user) {
 		await restoreOrLogin();
-		return null;
+		// La restauración silenciosa ya deja el usuario en memoria; si no hubo
+		// sesión en el IdP, restoreOrLogin navegó a /login y no hay nada que cargar.
+		user = await getCurrentUser();
+		if (!user) return null;
 	}
 
 	try {

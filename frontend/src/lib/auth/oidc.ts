@@ -24,8 +24,24 @@ function appOrigin(): string {
 	return typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
 }
 
+// Todos los endpoints del IdP se consumen por el proxy same-origin `/auth/v1`:
+// el navegador nunca llama directamente a Rauthy ni ve su URL en la red.
+// El `issuer` se mantiene igual porque es el valor que validan los tokens.
+function proxied(path: string): string {
+	return `${appOrigin()}/auth/v1${path}`;
+}
+
 const oidcSettings: UserManagerSettings = {
 	authority: issuer,
+	metadata: {
+		issuer,
+		authorization_endpoint: proxied('/oidc/authorize'),
+		token_endpoint: proxied('/oidc/token'),
+		end_session_endpoint: proxied('/oidc/logout'),
+		jwks_uri: proxied('/oidc/certs'),
+		userinfo_endpoint: proxied('/oidc/userinfo'),
+		revocation_endpoint: proxied('/oidc/token/revoke')
+	},
 	client_id: clientId,
 	redirect_uri: `${appOrigin()}/auth/callback`,
 	post_logout_redirect_uri: `${appOrigin()}/login`,
@@ -45,8 +61,8 @@ export const userManager = new UserManager(oidcSettings);
 
 // Cliente de protocolo con la misma configuración (y por tanto el mismo
 // `stateStore`) para crear la solicitud de autorización sin navegar: el login
-// propio llama a la API JSON de Rauthy y solo navega al callback cuando el
-// código ya está emitido. El canje lo sigue haciendo `userManager`.
+// propio llama a la API JSON de Rauthy y canjea el código en la misma página
+// cuando ya está emitido. El canje lo sigue haciendo `userManager`.
 const protocolClient = new OidcClient(oidcSettings);
 
 export interface AuthorizeParams {
@@ -65,8 +81,17 @@ export interface AuthorizeRequest {
 	params: AuthorizeParams;
 }
 
-export async function createAuthorizeRequest(): Promise<AuthorizeRequest> {
-	const request = await protocolClient.createSigninRequest({});
+export interface AuthorizeRequestOptions {
+	/** Parámetro OIDC extra, por ejemplo `prompt: 'none'` para restaurar sin salir de la SPA. */
+	prompt?: string;
+}
+
+export async function createAuthorizeRequest(
+	options: AuthorizeRequestOptions = {}
+): Promise<AuthorizeRequest> {
+	const request = await protocolClient.createSigninRequest(
+		options.prompt ? { prompt: options.prompt } : {}
+	);
 	const upstream = new URL(request.url);
 	const search = upstream.searchParams;
 	const clientParam = search.get('client_id');
@@ -115,15 +140,8 @@ function clearSessionHint(): void {
 	}
 }
 
-// Restauración tras recargar la SPA: navegación de nivel superior con
-// prompt=none. Si la sesión de Rauthy sigue activa, vuelve con un código nuevo;
-// si no, Rauthy responde login_required y el callback redirige a /login.
-export async function restoreSession(): Promise<void> {
-	await userManager.signinRedirect({ prompt: 'none' });
-}
-
-export async function completeSignIn(): Promise<User> {
-	const user = await userManager.signinRedirectCallback();
+export async function completeSignIn(callbackUrl?: string): Promise<User> {
+	const user = await userManager.signinRedirectCallback(callbackUrl);
 	markSessionActive();
 	return user;
 }
@@ -133,13 +151,34 @@ export async function clearLocalSession(): Promise<void> {
 	await userManager.removeUser();
 }
 
+// Cierre de sesión sin salir de la SPA: se llama al endpoint de end-session a
+// través del proxy same-origin (el navegador lo trata como una petición más),
+// Rauthy limpia su cookie y responde con una redirección que no se sigue. Si
+// la petición falla por red, se recurre a la navegación de nivel superior.
 export async function signOut(): Promise<void> {
 	clearSessionHint();
+	const user = await userManager.getUser();
+	const url = new URL(proxied('/oidc/logout'));
+	if (user?.id_token) url.searchParams.set('id_token_hint', user.id_token);
+	url.searchParams.set('post_logout_redirect_uri', `${appOrigin()}/login`);
 	try {
-		await userManager.signoutRedirect();
-	} catch (error) {
+		const response = await fetch(url, {
+			method: 'GET',
+			credentials: 'same-origin',
+			redirect: 'manual',
+			cache: 'no-store'
+		});
+		if (response.type !== 'opaqueredirect' && response.status !== 0 && !response.ok) {
+			throw new Error(`end-session respondió ${response.status}`);
+		}
 		await userManager.removeUser();
-		throw error;
+	} catch (error) {
+		try {
+			await userManager.signoutRedirect();
+		} catch {
+			await userManager.removeUser();
+			throw error;
+		}
 	}
 }
 

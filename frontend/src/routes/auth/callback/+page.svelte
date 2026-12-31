@@ -2,9 +2,13 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { clearSessionHint, completeSignIn } from '../../../lib/auth/oidc';
-	import Brand from '../../../lib/components/layout/Brand.svelte';
-	import Card from '../../../lib/components/ui/Card.svelte';
-	import Spinner from '../../../lib/components/ui/Spinner.svelte';
+	import { sessionStore } from '../../../lib/auth/session.svelte';
+
+	// Ruta técnica de redirect_uri: solo se alcanza cuando el usuario completa
+	// el acceso en la página hospedada del IdP (MFA, passkey, consentimiento).
+	// En el login propio y en la restauración el código se canjea dentro de la
+	// SPA y esta página no se muestra. No dibuja contenido visible para no
+	// actuar como pantalla intermedia.
 
 	onMount(() => {
 		void complete();
@@ -13,6 +17,7 @@
 	async function complete() {
 		try {
 			await completeSignIn();
+			sessionStore.clear();
 			await goto('/', { replace: true });
 		} catch {
 			clearSessionHint();
@@ -22,22 +27,7 @@
 </script>
 
 <svelte:head>
-	<title>Completando inicio de sesión — SCISIE</title>
+	<title>SCISIE</title>
 </svelte:head>
 
-<main class="flex min-h-screen items-center justify-center bg-surface-muted p-6">
-	<div class="w-full max-w-md">
-		<div class="flex justify-center">
-			<Brand size="lg" />
-		</div>
-		<Card padding="lg" class="mt-6 text-center">
-			<div class="flex justify-center">
-				<Spinner size="lg" label="Completando inicio de sesión" />
-			</div>
-			<h1 class="mt-3 text-xl font-semibold text-foreground">Completando inicio de sesión…</h1>
-			<p class="mt-2 text-sm text-muted-foreground">
-				Validando la respuesta de Rauthy y obteniendo la sesión.
-			</p>
-		</Card>
-	</div>
-</main>
+<main class="min-h-screen bg-surface-muted" aria-hidden="true"></main>

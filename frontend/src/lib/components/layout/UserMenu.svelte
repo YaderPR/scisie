@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { clearLocalSession, signOut } from '../../auth/oidc';
+	import { sessionStore } from '../../auth/session.svelte';
 	import type { CurrentUserResponse } from '../../api/client';
 	import Avatar from '../Avatar.svelte';
 	import DropdownMenu, { type MenuItem } from '../ui/DropdownMenu.svelte';
@@ -37,8 +38,9 @@
 			await signOut();
 		} catch {
 			await clearLocalSession();
-			await goto('/login', { replace: true });
 		}
+		sessionStore.clear();
+		await goto('/login', { replace: true });
 	}
 </script>
 

@@ -2,13 +2,14 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { getCurrentUser } from '../../lib/auth/oidc';
+	import { completeSignIn, getCurrentUser } from '../../lib/auth/oidc';
 	import {
 		RauthyLoginError,
 		prepareLogin,
 		submitLogin,
 		type PreparedLogin
 	} from '../../lib/auth/rauthy-login';
+	import { sessionStore } from '../../lib/auth/session.svelte';
 	import FormField from '../../lib/components/domain/FormField.svelte';
 	import Brand from '../../lib/components/layout/Brand.svelte';
 	import Alert from '../../lib/components/ui/Alert.svelte';
@@ -45,11 +46,20 @@
 		}
 	}
 
+	async function enterApp() {
+		sessionStore.clear();
+		await goto('/', { replace: true });
+	}
+
 	async function prepare() {
 		preparing = true;
 		errorMessage = '';
 		try {
 			const result = await prepareLogin();
+			if (result.kind === 'restored') {
+				await enterApp();
+				return;
+			}
 			if (result.kind === 'redirect') {
 				navigate(result.url, true);
 				return;
@@ -71,7 +81,7 @@
 			try {
 				const user = await getCurrentUser();
 				if (user) {
-					await goto('/', { replace: true });
+					await enterApp();
 					return;
 				}
 			} catch {
@@ -117,7 +127,16 @@
 				navigate(result.url, false);
 				return;
 			}
-			navigate(result.location, true);
+			// El código emitido por Rauthy se canjea aquí mismo: la URL del
+			// callback nunca llega a mostrarse como página intermedia.
+			try {
+				await completeSignIn(result.location);
+			} catch {
+				errorMessage = 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.';
+				login = null;
+				return;
+			}
+			await enterApp();
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return;
 			if (error instanceof RauthyLoginError) {
@@ -136,6 +155,10 @@
 					preparing = true;
 					try {
 						const prepared = await prepareLogin();
+						if (prepared.kind === 'restored') {
+							await enterApp();
+							return;
+						}
 						if (prepared.kind === 'redirect') {
 							navigate(prepared.url, true);
 							return;
@@ -233,7 +256,7 @@
 						¿Necesitas verificación en dos pasos, passkey o recuperar tu contraseña?
 					</p>
 					<Button variant="outline" class="mt-2 w-full" href={login.hostedUrl}>
-						Continuar en la página de Rauthy
+						Continuar en el acceso seguro
 					</Button>
 				</div>
 			{:else}
@@ -245,8 +268,7 @@
 		</Card>
 
 		<p class="mt-6 text-center text-xs text-muted-foreground">
-			El inicio de sesión se completa con Rauthy mediante OpenID Connect (Authorization Code +
-			PKCE). La contraseña solo se envía para autenticarte y no se almacena en la aplicación.
+			Tu contraseña solo se envía para autenticarte y no se almacena en la aplicación.
 		</p>
 	</div>
 </main>
