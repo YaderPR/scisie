@@ -4,8 +4,10 @@
 	let {
 		value = $bindable(''),
 		type = 'text',
+		name,
 		placeholder,
 		maxlength,
+		autocomplete = undefined as AutoFill | undefined,
 		required = false,
 		disabled = false,
 		invalid = false,
@@ -16,8 +18,10 @@
 	}: {
 		value?: string;
 		type?: string;
+		name?: string;
 		placeholder?: string;
 		maxlength?: number;
+		autocomplete?: AutoFill;
 		required?: boolean;
 		disabled?: boolean;
 		invalid?: boolean;
@@ -31,9 +35,11 @@
 <input
 	id={inputId}
 	{type}
+	{name}
 	bind:value
 	{placeholder}
 	{maxlength}
+	{autocomplete}
 	{required}
 	{disabled}
 	aria-invalid={invalid || undefined}

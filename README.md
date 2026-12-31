@@ -229,7 +229,7 @@ Variables públicas del frontend (Vite las incrusta en el bundle; no poner secre
 | `VITE_AUTHZ_API_BASE` | Base de la API de `authz-service` en el navegador | `/api/authz` |
 | `VITE_CORE_API_BASE` | Base de la API de `core-api` en el navegador | `/api/core` |
 
-En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:8101/*` y `/api/core/*` a `http://localhost:8102/*`; las mismas rutas se conservan en `npm run preview`. En producción, el reverse proxy debe publicar frontend, `/api/authz/*` y `/api/core/*` bajo el mismo origen. Ver `frontend/.env.example`.
+En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:8101/*`, `/api/core/*` a `http://localhost:8102/*` y `/auth/v1/*` a `http://localhost:8100/*`; las mismas rutas se conservan en `npm run preview`. En producción, el reverse proxy debe publicar frontend, `/api/authz/*`, `/api/core/*` y `/auth/v1/*` bajo el mismo origen. Ver `frontend/.env.example`.
 
 ### Autenticación OIDC (Rauthy)
 
@@ -251,11 +251,12 @@ Para habilitar el login en un entorno local nuevo:
 
 Flujo resumido:
 
-1. `/` sin sesión redirige a `/login`; el botón de login navega al `authorize` de Rauthy con PKCE.
-2. Rauthy autentica y devuelve el código a `/auth/callback`; la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
-3. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
-4. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
-5. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
+1. `/` sin sesión redirige a `/login`, que muestra un formulario propio (correo + contraseña) con las primitivas del sistema de diseño.
+2. Al abrir `/login`, la SPA crea la solicitud OIDC (PKCE, `state`, `nonce`) y hace `GET /auth/v1/oidc/authorize` por el proxy same-origin para obtener la sesión `Init` de Rauthy y su token CSRF. Al enviar el formulario, pide un PoW (`POST /auth/v1/pow`), lo resuelve en un Web Worker y llama a `POST /auth/v1/oidc/authorize`; si Rauthy responde `202`, devuelve el código a `/auth/callback` y la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
+3. MFA, passkeys, consentimiento, ToS y recuperación de contraseña **no** se reimplementan en la SPA: derivan a la página hospedada de Rauthy con la misma solicitud (enlace «Continuar en la página de Rauthy»).
+4. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
+5. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
+6. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
 
 La documentación pedagógica completa está en `../docs/07-exposicion/componentes/autenticacion-oidc.md` y `../docs/07-exposicion/componentes/authz-service.md`.
 
@@ -290,7 +291,8 @@ La documentación del proyecto está en `../docs/`:
 - **Avatar y «Mi perfil» (RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
 - **Base de `core-api` y catálogos (RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
 - **Equipos e historial (rebanada actual, RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*.
+- **Login propio (rebanada actual):** `/login` pide correo y contraseña en la SPA y llama a la API JSON de Rauthy por el proxy same-origin `/auth/v1`, con el token CSRF en memoria y el Proof-of-Work resuelto en un Web Worker; MFA, passkeys, consentimiento, ToS y recuperación derivan a la página hospedada de Rauthy. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
 - Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes/dashboard, alertas y `communication-service`.
 - `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
 - **Shell y sistema de componentes (rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias, iconos centralizados y sesión cargada una sola vez; catálogo visual `/ui` solo en desarrollo.

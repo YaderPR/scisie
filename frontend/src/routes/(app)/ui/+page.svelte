@@ -5,6 +5,7 @@
 	import Badge from '#lib/components/ui/Badge.svelte';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
+	import PasswordInput from '#lib/components/ui/PasswordInput.svelte';
 	import Textarea from '#lib/components/ui/Textarea.svelte';
 	import Select from '#lib/components/ui/Select.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
@@ -18,6 +19,7 @@
 	import FormField from '#lib/components/domain/FormField.svelte';
 	import PageHeader from '#lib/components/domain/PageHeader.svelte';
 	import StatusBadge from '#lib/components/domain/StatusBadge.svelte';
+	import Brand from '#lib/components/layout/Brand.svelte';
 	import Icon from '#lib/components/icons/Icon.svelte';
 	import { ICON_NAMES } from '#lib/components/icons/icons';
 	import { toast } from '#lib/design/toast.svelte';
@@ -61,6 +63,14 @@
 	/>
 
 	<div class="mt-6 space-y-6">
+		<Card title="Marca">
+			<div class="flex flex-wrap items-center gap-8">
+				<Brand />
+				<Brand size="lg" />
+				<Brand subtitle={null} />
+			</div>
+		</Card>
+
 		<Card title="Botones">
 			<div class="flex flex-wrap items-center gap-3">
 				<Button>Primario</Button>
@@ -81,6 +91,9 @@
 				</FormField>
 				<FormField label="Texto con error" htmlFor="ui-input-error" error="El campo es obligatorio.">
 					<Input inputId="ui-input-error" invalid value={texto} />
+				</FormField>
+				<FormField label="Contraseña" htmlFor="ui-password" hint="mostrar u ocultar">
+					<PasswordInput inputId="ui-password" placeholder="••••••••" />
 				</FormField>
 				<FormField label="Selección" htmlFor="ui-select">
 					<Select

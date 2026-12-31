@@ -3,6 +3,7 @@
 	import { hasPermission, sessionStore } from '../../auth/session.svelte';
 	import { cn } from '../../design/cn';
 	import Icon from '../icons/Icon.svelte';
+	import Brand from './Brand.svelte';
 	import NavItem from './NavItem.svelte';
 	import { NAV_ITEMS, isNavItemActive } from './navigation';
 
@@ -55,14 +56,8 @@
 	aria-label="Navegación principal"
 >
 	<div class="flex items-center justify-between gap-2 border-b border-border px-4 py-4">
-		<a href="/" class="flex items-center gap-2" onclick={closeDrawer}>
-			<span class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-emphasis-foreground">
-				<Icon name="database" size="sm" />
-			</span>
-			<span>
-				<span class="block text-sm font-semibold text-foreground">SCISIE</span>
-				<span class="block text-xs text-muted-foreground">Inventario de equipos</span>
-			</span>
+		<a href="/" class="rounded-lg" onclick={closeDrawer} aria-label="SCISIE — Inicio">
+			<Brand />
 		</a>
 		<button
 			type="button"

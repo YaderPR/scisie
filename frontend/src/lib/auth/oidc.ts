@@ -1,4 +1,11 @@
-import { InMemoryWebStorage, UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
+import {
+	InMemoryWebStorage,
+	OidcClient,
+	UserManager,
+	WebStorageStateStore,
+	type User,
+	type UserManagerSettings
+} from 'oidc-client-ts';
 
 const issuer = (import.meta.env.VITE_OIDC_ISSUER?.trim() || 'http://localhost:8100/auth/v1/').replace(
 	/\/?$/,
@@ -17,7 +24,7 @@ function appOrigin(): string {
 	return typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
 }
 
-export const userManager = new UserManager({
+const oidcSettings: UserManagerSettings = {
 	authority: issuer,
 	client_id: clientId,
 	redirect_uri: `${appOrigin()}/auth/callback`,
@@ -32,7 +39,55 @@ export const userManager = new UserManager({
 	// de PKCE/state/nonce se guarda en sessionStorage por oidc-client-ts.
 	userStore: new WebStorageStateStore({ store: memoryStore }),
 	stateStore: new WebStorageStateStore({ store: browserSessionStorage })
-});
+};
+
+export const userManager = new UserManager(oidcSettings);
+
+// Cliente de protocolo con la misma configuración (y por tanto el mismo
+// `stateStore`) para crear la solicitud de autorización sin navegar: el login
+// propio llama a la API JSON de Rauthy y solo navega al callback cuando el
+// código ya está emitido. El canje lo sigue haciendo `userManager`.
+const protocolClient = new OidcClient(oidcSettings);
+
+export interface AuthorizeParams {
+	clientId: string;
+	redirectUri: string;
+	scopes: string[];
+	state: string | null;
+	nonce: string | null;
+	codeChallenge: string | null;
+	codeChallengeMethod: 'S256' | 'plain' | null;
+}
+
+export interface AuthorizeRequest {
+	/** URL de autorización en el mismo origen a través del proxy `/auth/v1`. */
+	hostedUrl: string;
+	params: AuthorizeParams;
+}
+
+export async function createAuthorizeRequest(): Promise<AuthorizeRequest> {
+	const request = await protocolClient.createSigninRequest({});
+	const upstream = new URL(request.url);
+	const search = upstream.searchParams;
+	const clientParam = search.get('client_id');
+	const redirectUri = search.get('redirect_uri');
+	if (!clientParam || !redirectUri) {
+		throw new Error('La respuesta de descubrimiento de Rauthy está incompleta.');
+	}
+	const method = search.get('code_challenge_method');
+	return {
+		hostedUrl: `/auth/v1/oidc/authorize?${search.toString()}`,
+		params: {
+			clientId: clientParam,
+			redirectUri,
+			scopes: (search.get('scope') ?? 'openid profile email').split(/\s+/).filter(Boolean),
+			state: search.get('state'),
+			nonce: search.get('nonce'),
+			codeChallenge: search.get('code_challenge'),
+			codeChallengeMethod: method === 'S256' || method === 'plain' ? method : null
+		}
+	};
+}
 
 export async function getCurrentUser(): Promise<User | null> {
 	const user = await userManager.getUser();
@@ -58,10 +113,6 @@ function clearSessionHint(): void {
 	if (typeof window !== 'undefined') {
 		window.sessionStorage.removeItem(SESSION_HINT_KEY);
 	}
-}
-
-export async function signIn(): Promise<void> {
-	await userManager.signinRedirect();
 }
 
 // Restauración tras recargar la SPA: navegación de nivel superior con

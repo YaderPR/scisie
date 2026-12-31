@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 
 const apiProxy = {
 	'/api/authz': {
@@ -14,6 +14,38 @@ const apiProxy = {
 		changeOrigin: true,
 		rewrite: (path: string) => path.replace(/^\/api\/core/, '')
 	}
+};
+
+/**
+ * Proxy same-origin hacia Rauthy (`/auth/v1/*`).
+ *
+ * El login propio llama a la API JSON de Rauthy desde la SPA y las cookies de
+ * sesión deben quedar en el origen del frontend. Rauthy valida la cabecera
+ * `Origin` contra su URL pública y el navegador la envía en los POST
+ * same-origin; se retira en el proxy, igual que hará el reverse proxy de
+ * producción.
+ */
+interface RauthyProxyEvents {
+	on: (
+		event: 'proxyReq',
+		listener: (proxyReq: { removeHeader: (name: string) => void }) => void
+	) => void;
+}
+
+const rauthyProxy: ProxyOptions = {
+	target: 'http://localhost:8100',
+	changeOrigin: true,
+	configure: (proxy) => {
+		(proxy as unknown as RauthyProxyEvents).on('proxyReq', (proxyReq) => {
+			proxyReq.removeHeader('origin');
+			proxyReq.removeHeader('referer');
+		});
+	}
+};
+
+const proxy: Record<string, string | ProxyOptions> = {
+	...apiProxy,
+	'/auth/v1': rauthyProxy
 };
 
 export default defineConfig({
@@ -29,9 +61,9 @@ export default defineConfig({
 		})
 	],
 	server: {
-		proxy: apiProxy
+		proxy
 	},
 	preview: {
-		proxy: apiProxy
+		proxy
 	}
 });

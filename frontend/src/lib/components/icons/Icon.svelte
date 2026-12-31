@@ -12,6 +12,8 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 	import Database from '@lucide/svelte/icons/database';
+	import Eye from '@lucide/svelte/icons/eye';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import Filter from '@lucide/svelte/icons/filter';
 	import History from '@lucide/svelte/icons/history';
 	import Image from '@lucide/svelte/icons/image';
@@ -72,7 +74,9 @@
 		image: Image,
 		activity: Activity,
 		wrench: Wrench,
-		database: Database
+		database: Database,
+		eye: Eye,
+		'eye-off': EyeOff
 	};
 
 	let {
