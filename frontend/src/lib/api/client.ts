@@ -2,6 +2,7 @@ import { clearLocalSession, getAccessToken } from '../auth/oidc';
 
 const API_BASE = (import.meta.env.VITE_AUTHZ_API_BASE?.trim() || '/api/authz').replace(/\/+$/, '');
 const CORE_API_BASE = (import.meta.env.VITE_CORE_API_BASE?.trim() || '/api/core').replace(/\/+$/, '');
+const COMM_API_BASE = (import.meta.env.VITE_COMM_API_BASE?.trim() || '/api/comm').replace(/\/+$/, '');
 
 export class ApiError extends Error {
 	constructor(
@@ -641,4 +642,339 @@ export interface DashboardResumen {
 
 export function getDashboardResumen(): Promise<DashboardResumen> {
 	return coreFetch<DashboardResumen>('/dashboard/resumen');
+}
+
+
+// ---------------------------------------------------------------------------
+// communication-service (RF-41 a RF-48)
+// ---------------------------------------------------------------------------
+
+const COMM_OPTIONS: ServiceRequestOptions = {
+	base: COMM_API_BASE,
+	serviceLabel: 'servicio de comunicaciones'
+};
+
+function commFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+	return apiFetch<T>(path, init, COMM_OPTIONS);
+}
+
+export type NotificationType =
+	| 'alerta_garantia'
+	| 'alerta_sin_movimiento'
+	| 'alerta_mantenimiento'
+	| 'comunicado'
+	| 'mensaje_nuevo'
+	| 'sistema';
+
+export interface Notificacion {
+	id: string;
+	tipo: NotificationType;
+	titulo: string;
+	cuerpo: string;
+	referencia_tipo?: 'equipo' | 'hilo' | 'comunicado' | '';
+	referencia_id?: string;
+	enlace?: string;
+	leida: boolean;
+	leida_en?: string | null;
+	creado_en: string;
+}
+
+export interface NotificacionPage {
+	notificaciones: Notificacion[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+	no_leidas: number;
+}
+
+export interface NotificacionListParams {
+	tipo?: string;
+	desde?: string;
+	hasta?: string;
+	pagina?: number;
+	por_pagina?: number;
+}
+
+export interface Contadores {
+	notificaciones_no_leidas: number;
+	mensajes_no_leidos: number;
+}
+
+export interface Preferencias {
+	correo_mensajes: boolean;
+	correo_alertas: boolean;
+	correo_comunicados: boolean;
+	actualizado_en?: string;
+}
+
+export interface PreferenciasPayload {
+	correo_mensajes: boolean;
+	correo_alertas: boolean;
+	correo_comunicados: boolean;
+}
+
+export interface DirectorioUsuario {
+	sub: string;
+	nombre: string;
+	email: string;
+}
+
+export interface DirectorioRol {
+	id: string;
+	nombre: string;
+}
+
+export interface PlantillaCorreo {
+	clave: string;
+	nombre: string;
+	asunto: string;
+	cuerpo_html: string;
+	cuerpo_texto: string;
+	descripcion: string;
+	actualizado_por_sub?: string;
+	actualizado_en: string;
+}
+
+export interface PlantillaCorreoPayload {
+	asunto: string;
+	cuerpo_html: string;
+	cuerpo_texto: string;
+}
+
+export interface ReglaAlerta {
+	clave: string;
+	nombre: string;
+	descripcion: string;
+	activa: boolean;
+	dias_umbral: number;
+	actualizado_por_sub?: string;
+	actualizado_en: string;
+}
+
+export interface ReglaAlertaPayload {
+	activa: boolean;
+	dias_umbral: number;
+}
+
+export interface ComunicadoPayload {
+	titulo: string;
+	cuerpo: string;
+	destinatario_tipo: 'todos' | 'rol';
+	rol_id?: string;
+	enviar_correo: boolean;
+}
+
+export interface ComunicadoResult {
+	id: string;
+	titulo: string;
+	destinatario_tipo: 'todos' | 'rol';
+	rol_id?: string;
+	enviar_correo: boolean;
+	destinatarios: number;
+	correos_encolados: number;
+	creado_en: string;
+}
+
+export interface ComunicadoResumen {
+	id: string;
+	titulo: string;
+	cuerpo: string;
+	destinatario_tipo: 'todos' | 'rol';
+	rol_id?: string;
+	enviar_correo: boolean;
+	destinatarios: number;
+	correos_encolados: number;
+	creado_por_sub?: string;
+	creado_en: string;
+}
+
+export interface ComunicadoPage {
+	comunicados: ComunicadoResumen[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+}
+
+export interface EntregaCorreo {
+	id: string;
+	plantilla_clave?: string;
+	destinatario_email: string;
+	asunto: string;
+	estado: 'pendiente' | 'enviado' | 'fallido';
+	intentos: number;
+	max_intentos: number;
+	ultimo_error?: string;
+	enviado_en?: string | null;
+	creado_en: string;
+}
+
+export interface EntregaPage {
+	entregas: EntregaCorreo[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+}
+
+export interface Participante {
+	sub: string;
+	nombre: string;
+	email: string;
+	rol: 'creador' | 'destinatario' | '';
+	activo: boolean;
+}
+
+export interface Mensaje {
+	id: string;
+	hilo_id: string;
+	autor_sub: string;
+	autor_nombre: string;
+	cuerpo: string;
+	creado_en: string;
+}
+
+export interface HiloResumen {
+	id: string;
+	asunto: string;
+	contexto_tipo?: string;
+	contexto_id?: string;
+	contexto_etiqueta?: string;
+	otro_usuario: Participante;
+	mi_rol: 'creador' | 'destinatario';
+	ultimo_mensaje_en: string;
+	ultimo_mensaje: string;
+	ultimo_autor_sub: string;
+	no_leidos: number;
+}
+
+export interface HiloDetalle extends HiloResumen {
+	participantes: Participante[];
+	mensajes: Mensaje[];
+}
+
+export interface BandejaPage {
+	carpeta: 'recibidos' | 'enviados';
+	hilos: HiloResumen[];
+	total: number;
+	pagina: number;
+	por_pagina: number;
+	total_paginas: number;
+	no_leidos_total: number;
+}
+
+export interface CrearHiloPayload {
+	destinatario_sub: string;
+	asunto: string;
+	cuerpo: string;
+	equipo_id?: string;
+}
+
+export interface CrearHiloResult {
+	id: string;
+	asunto: string;
+}
+
+export function fetchContadores(): Promise<Contadores> {
+	return commFetch<Contadores>('/contadores');
+}
+
+export function listNotificaciones(
+	params: NotificacionListParams = {}
+): Promise<NotificacionPage> {
+	return commFetch<NotificacionPage>(`/notificaciones${buildQuery({ ...params })}`);
+}
+
+export function setNotificacionLeida(id: string, leida: boolean): Promise<Notificacion> {
+	return commFetch<Notificacion>(
+		`/notificaciones/${encodeURIComponent(id)}/leida`,
+		jsonRequest('PUT', { leida })
+	);
+}
+
+export function fetchPreferencias(): Promise<Preferencias> {
+	return commFetch<Preferencias>('/preferencias');
+}
+
+export function updatePreferencias(payload: PreferenciasPayload): Promise<Preferencias> {
+	return commFetch<Preferencias>('/preferencias', jsonRequest('PUT', payload));
+}
+
+export async function listDirectorioUsuarios(): Promise<DirectorioUsuario[]> {
+	const data = await commFetch<{ usuarios: DirectorioUsuario[] }>('/directorio/usuarios');
+	return data.usuarios ?? [];
+}
+
+export async function listDirectorioRoles(): Promise<DirectorioRol[]> {
+	const data = await commFetch<{ roles: DirectorioRol[] }>('/directorio/roles');
+	return data.roles ?? [];
+}
+
+export function listHilos(
+	carpeta: 'recibidos' | 'enviados',
+	params: { pagina?: number; por_pagina?: number } = {}
+): Promise<BandejaPage> {
+	return commFetch<BandejaPage>(`/mensajes${buildQuery({ carpeta, ...params })}`);
+}
+
+export function createHilo(payload: CrearHiloPayload): Promise<CrearHiloResult> {
+	return commFetch<CrearHiloResult>('/mensajes', jsonRequest('POST', payload));
+}
+
+export function getHilo(id: string): Promise<HiloDetalle> {
+	return commFetch<HiloDetalle>(`/mensajes/${encodeURIComponent(id)}`);
+}
+
+export function responderHilo(id: string, cuerpo: string): Promise<Mensaje> {
+	return commFetch<Mensaje>(
+		`/mensajes/${encodeURIComponent(id)}/respuestas`,
+		jsonRequest('POST', { cuerpo })
+	);
+}
+
+export async function listPlantillasCorreo(): Promise<PlantillaCorreo[]> {
+	const data = await commFetch<{ plantillas: PlantillaCorreo[] }>('/admin/plantillas');
+	return data.plantillas ?? [];
+}
+
+export function updatePlantillaCorreo(
+	clave: string,
+	payload: PlantillaCorreoPayload
+): Promise<PlantillaCorreo> {
+	return commFetch<PlantillaCorreo>(
+		`/admin/plantillas/${encodeURIComponent(clave)}`,
+		jsonRequest('PUT', payload)
+	);
+}
+
+export function listEntregasCorreo(
+	params: { pagina?: number; por_pagina?: number } = {}
+): Promise<EntregaPage> {
+	return commFetch<EntregaPage>(`/admin/correos${buildQuery({ ...params })}`);
+}
+
+export function listComunicados(
+	params: { pagina?: number; por_pagina?: number } = {}
+): Promise<ComunicadoPage> {
+	return commFetch<ComunicadoPage>(`/admin/comunicados${buildQuery({ ...params })}`);
+}
+
+export function publicarComunicado(payload: ComunicadoPayload): Promise<ComunicadoResult> {
+	return commFetch<ComunicadoResult>('/admin/comunicados', jsonRequest('POST', payload));
+}
+
+export async function listReglasAlerta(): Promise<ReglaAlerta[]> {
+	const data = await coreFetch<{ reglas: ReglaAlerta[] }>('/alertas/reglas');
+	return data.reglas ?? [];
+}
+
+export function updateReglaAlerta(
+	clave: string,
+	payload: ReglaAlertaPayload
+): Promise<ReglaAlerta> {
+	return coreFetch<ReglaAlerta>(
+		`/alertas/reglas/${encodeURIComponent(clave)}`,
+		jsonRequest('PUT', payload)
+	);
 }

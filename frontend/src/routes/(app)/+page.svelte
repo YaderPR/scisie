@@ -14,7 +14,7 @@
 	import StatCard from '#lib/components/domain/StatCard.svelte';
 	import Icon from '#lib/components/icons/Icon.svelte';
 	import type { IconName } from '#lib/components/icons/icons';
-	import { NAV_ITEMS } from '#lib/components/layout/navigation';
+	import { NAV_ITEMS, canAccessNavItem } from '#lib/components/layout/navigation';
 	import Alert from '#lib/components/ui/Alert.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Card from '#lib/components/ui/Card.svelte';
@@ -47,7 +47,11 @@
 	const canViewDashboard = $derived(hasPermission('dashboard.ver'));
 	const canViewEquipos = $derived(hasPermission('equipos.ver'));
 	const shortcuts = $derived(
-		NAV_ITEMS.filter((item) => item.href !== '/' && hasPermission(item.permission))
+		NAV_ITEMS.filter(
+			(item) =>
+				item.href !== '/' &&
+				canAccessNavItem(item, sessionStore.session?.permisos)
+		)
 	);
 	const hasInventory = $derived((resumen?.indicadores.total ?? 0) > 0);
 

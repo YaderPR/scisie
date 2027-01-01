@@ -41,7 +41,14 @@ export const ICON_NAMES = [
 	'image',
 	'activity',
 	'wrench',
-	'database'
+	'database',
+	'bell',
+	'mail',
+	'megaphone',
+	'message-square',
+	'send',
+	'reply',
+	'inbox'
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
