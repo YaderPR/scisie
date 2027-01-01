@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { clearSessionHint, completeSignIn } from '../../../lib/auth/oidc';
 	import { sessionStore } from '../../../lib/auth/session.svelte';
+	import { consumeReturnTo } from '../../../lib/auth/return-to';
 
 	// Ruta técnica de redirect_uri: solo se alcanza cuando el usuario completa
 	// el acceso en la página hospedada del IdP (MFA, passkey, consentimiento).
@@ -18,7 +19,7 @@
 		try {
 			await completeSignIn();
 			sessionStore.clear();
-			await goto('/', { replace: true });
+			await goto(consumeReturnTo() ?? '/', { replace: true });
 		} catch {
 			clearSessionHint();
 			await goto('/login?error=1', { replace: true });

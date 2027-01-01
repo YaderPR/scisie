@@ -43,7 +43,14 @@ export const ICON_NAMES = [
 	'wrench',
 	'database',
 	'eye',
-	'eye-off'
+	'eye-off',
+	'bell',
+	'mail',
+	'megaphone',
+	'message-square',
+	'send',
+	'reply',
+	'inbox'
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

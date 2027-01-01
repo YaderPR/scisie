@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { CurrentUserResponse } from '../../api/client';
 	import Icon from '../icons/Icon.svelte';
+	import NotificationBell from './NotificationBell.svelte';
 	import UserMenu from './UserMenu.svelte';
 
 	/**
@@ -44,6 +45,7 @@
 	{/if}
 
 	<div class="ml-auto flex items-center gap-2">
+		<NotificationBell />
 		<UserMenu {session} />
 	</div>
 </header>

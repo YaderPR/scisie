@@ -51,6 +51,7 @@ type catalogRepository interface {
 type coreRepository interface {
 	catalogRepository
 	equipoRepository
+	dashboardRepository
 }
 
 // Service implementa las reglas de negocio de catálogos y equipos del

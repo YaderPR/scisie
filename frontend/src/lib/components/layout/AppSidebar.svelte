@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { hasPermission, sessionStore } from '../../auth/session.svelte';
+	import { sessionStore } from '../../auth/session.svelte';
 	import { cn } from '../../design/cn';
 	import Icon from '../icons/Icon.svelte';
 	import Brand from './Brand.svelte';
 	import NavItem from './NavItem.svelte';
-	import { NAV_ITEMS, isNavItemActive } from './navigation';
+	import { NAV_ITEMS, canAccessNavItem, isNavItemActive } from './navigation';
 
 	let {
 		open = false,
@@ -15,9 +15,11 @@
 		onclose?: () => void;
 	} = $props();
 
-	const visibleItems = $derived(NAV_ITEMS.filter((item) => hasPermission(item.permission)));
 	const pathname = $derived(page.url.pathname);
 	const session = $derived(sessionStore.session);
+	const visibleItems = $derived(
+		NAV_ITEMS.filter((item) => canAccessNavItem(item, session?.permisos))
+	);
 
 	/**
 	 * El desplazamiento fuera de pantalla solo tiene sentido en pantallas

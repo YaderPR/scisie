@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { ApiError } from '../../lib/api/client';
 	import { clearLocalSession } from '../../lib/auth/oidc';
+	import { rememberCurrentLocation } from '../../lib/auth/return-to';
 	import { loadSessionOrRedirect } from '../../lib/auth/session';
 	import { sessionStore } from '../../lib/auth/session.svelte';
 	import AppShell from '../../lib/components/layout/AppShell.svelte';
@@ -41,6 +42,7 @@
 			sessionStore.setReady(current);
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 401) {
+				rememberCurrentLocation();
 				await clearLocalSession();
 				await goto('/login?error=1', { replace: true });
 				return;

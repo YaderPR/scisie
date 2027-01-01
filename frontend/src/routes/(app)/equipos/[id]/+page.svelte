@@ -25,6 +25,7 @@
 		type Ubicacion
 	} from '#lib/api/client';
 	import { clearLocalSession } from '#lib/auth/oidc';
+	import { rememberCurrentLocation } from '#lib/auth/return-to';
 	import { hasPermission, sessionStore } from '#lib/auth/session.svelte';
 	import ConfirmDialog from '#lib/components/domain/ConfirmDialog.svelte';
 	import FormField from '#lib/components/domain/FormField.svelte';
@@ -142,6 +143,7 @@
 	async function handleActionError(error: unknown): Promise<boolean> {
 		if (!(error instanceof ApiError)) return false;
 		if (error.status === 401) {
+			rememberCurrentLocation();
 			await clearLocalSession();
 			sessionStore.clear();
 			await goto('/login?error=1', { replace: true });

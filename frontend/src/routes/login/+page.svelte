@@ -18,6 +18,7 @@
 	import Input from '../../lib/components/ui/Input.svelte';
 	import PasswordInput from '../../lib/components/ui/PasswordInput.svelte';
 	import Spinner from '../../lib/components/ui/Spinner.svelte';
+	import { consumeReturnTo } from '../../lib/auth/return-to';
 
 	let email = $state('');
 	let password = $state('');
@@ -81,7 +82,7 @@
 			try {
 				const user = await getCurrentUser();
 				if (user) {
-					await enterApp();
+					await goto(consumeReturnTo() ?? '/', { replace: true });
 					return;
 				}
 			} catch {

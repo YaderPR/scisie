@@ -62,4 +62,14 @@ func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, servi
 	{
 		permissions.GET("", h.listPermissions)
 	}
+
+	// Directorio mínimo para selectores de mensajería y comunicados. Cualquier
+	// usuario activo autenticado puede consultarlo; solo expone usuarios
+	// activos y roles activos, sin permisos ni datos de auditoría.
+	directory := router.Group("/directorio")
+	directory.Use(authentication...)
+	{
+		directory.GET("/usuarios", h.listDirectorioUsuarios)
+		directory.GET("/roles", h.listDirectorioRoles)
+	}
 }

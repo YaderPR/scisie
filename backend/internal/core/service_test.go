@@ -20,6 +20,14 @@ type fakeCatalogRepo struct {
 	listResponsablesFn   func(ctx context.Context) ([]Responsable, error)
 	createResponsableFn  func(ctx context.Context, input ResponsableInput) (*Responsable, error)
 	updateResponsableFn  func(ctx context.Context, id string, input ResponsableInput, activo bool) (*Responsable, error)
+	getDashboardFn       func(ctx context.Context) (*DashboardResumen, error)
+}
+
+func (f *fakeCatalogRepo) getDashboard(ctx context.Context) (*DashboardResumen, error) {
+	if f.getDashboardFn != nil {
+		return f.getDashboardFn(ctx)
+	}
+	return &DashboardResumen{}, nil
 }
 
 func (f *fakeCatalogRepo) listCategorias(ctx context.Context) ([]Categoria, error) {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -332,6 +333,53 @@ func (s *Service) compensateUserPatch(sub, oldEmail string, oldActivo, emailChan
 	if _, err := s.rauthy.PatchUser(compCtx, sub, put, nil); err != nil {
 		s.logger.Error("no se pudo revertir el cambio en Rauthy tras fallar la actualización local", "sub", sub, "error", err)
 	}
+}
+
+// ListDirectoryUsers devuelve usuarios (opcionalmente filtrados por estado y
+// rol, este último por UUID o por nombre sin distinguir mayúsculas). Lo usan
+// el directorio público y los endpoints internos de comunicación.
+func (s *Service) ListDirectoryUsers(ctx context.Context, estado, rol string) ([]DirectoryUser, error) {
+	estado = strings.ToLower(strings.TrimSpace(estado))
+	if estado != "" && estado != EstadoActivo && estado != EstadoInactivo {
+		return nil, invalid("El estado debe ser «activo» o «inactivo»")
+	}
+	rol = strings.TrimSpace(rol)
+	if rol != "" {
+		if isUUID(rol) {
+			rol = strings.ToLower(rol)
+		} else if utf8.RuneCountInString(rol) > 64 {
+			return nil, invalid("El rol indicado no es válido")
+		}
+	}
+	users, err := s.repo.listDirectoryUsers(ctx, estado, rol)
+	if err != nil {
+		return nil, err
+	}
+	if users == nil {
+		users = []DirectoryUser{}
+	}
+	return users, nil
+}
+
+// GetDirectoryUser devuelve la vista mínima de un usuario por su sub.
+func (s *Service) GetDirectoryUser(ctx context.Context, sub string) (*DirectoryUser, error) {
+	sub = strings.TrimSpace(sub)
+	if !isRauthyID(sub) {
+		return nil, ErrNotFound
+	}
+	return s.repo.getDirectoryUser(ctx, sub)
+}
+
+// ListDirectoryRoles devuelve los roles activos para selectores de destinatario.
+func (s *Service) ListDirectoryRoles(ctx context.Context) ([]DirectoryRole, error) {
+	roles, err := s.repo.listDirectoryRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if roles == nil {
+		roles = []DirectoryRole{}
+	}
+	return roles, nil
 }
 
 func (s *Service) ListRoles(ctx context.Context) ([]Role, error) {

@@ -13,6 +13,7 @@ import (
 	"scisie/backend/internal/platform/config"
 	"scisie/backend/internal/platform/httpserver"
 	"scisie/backend/internal/platform/logging"
+	"scisie/backend/internal/platform/natsbus"
 	"scisie/backend/internal/platform/postgres"
 	coremigrations "scisie/backend/migrations/core"
 )
@@ -72,9 +73,13 @@ func main() {
 	}
 
 	service := core.NewService(pool, logger)
+	alertService := core.NewAlertService(pool, logger)
 
 	s3Config := config.S3("CORE_S3", "core-media")
 	natsConfig := config.NATS()
+	internalToken := config.InternalAPIToken()
+	alertInterval := config.Duration("CORE_ALERTAS_INTERVALO", 24*time.Hour)
+	outboxInterval := config.Duration("CORE_OUTBOX_INTERVALO", 5*time.Second)
 	logger.Info("configuración cargada",
 		"db_host", dbConfig.Host,
 		"db_port", dbConfig.Port,
@@ -85,14 +90,30 @@ func main() {
 		"s3_region", s3Config.Region,
 		"s3_bucket", s3Config.Bucket,
 		"nats_user", natsConfig.User,
+		"alertas_intervalo", alertInterval.String(),
+		"outbox_intervalo", outboxInterval.String(),
+		"internal_token_configurado", internalToken != "",
 	)
 	logger.Info("esquema core migrado y conectado",
 		"db_host", dbConfig.Host,
 		"db_name", dbConfig.Name,
 	)
 
+	publisher := core.NewNATSPublisher(natsbus.Config{
+		URL:      natsConfig.URL,
+		User:     natsConfig.User,
+		Password: natsConfig.Password,
+	}, "scisie-core-api")
+	scheduler := core.NewAlertScheduler(alertService, alertInterval, logger)
+	relay := core.NewOutboxRelay(pool, publisher, outboxInterval, logger)
+	bgCtx := context.Background()
+	go scheduler.Run(bgCtx)
+	go relay.Run(bgCtx)
+
 	register := func(router *gin.Engine) {
-		core.RegisterRoutes(router, validator, authorizer, service, service, logger)
+		core.RegisterRoutes(router, validator, authorizer, service, service, service, logger)
+		core.RegisterAlertRoutes(router, validator, authorizer, alertService, logger)
+		core.RegisterInternalRoutes(router, service, internalToken, logger)
 	}
 	if err := httpserver.Run(config.Address("CORE_ADDR", ":8102"), logger, register); err != nil {
 		logger.Error("el servicio terminó con error", "error", err)

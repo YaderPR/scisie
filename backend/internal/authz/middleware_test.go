@@ -129,6 +129,9 @@ type fakeAuthzService struct {
 	avatarTarget    string
 	avatarInput     []byte
 	avatarGetTarget string
+	directoryUsers  []DirectoryUser
+	directoryUser   *DirectoryUser
+	directoryRoles  []DirectoryRole
 	err             error
 }
 
@@ -212,6 +215,30 @@ func (f *fakeAuthzService) UpdateAvatar(_ context.Context, actorSub, targetSub s
 		TamanoBytes: len(data),
 		Sha256:      strings.Repeat("a", 64),
 	}, nil
+}
+
+func (f *fakeAuthzService) ListDirectoryUsers(context.Context, string, string) ([]DirectoryUser, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.directoryUsers, nil
+}
+
+func (f *fakeAuthzService) GetDirectoryUser(_ context.Context, sub string) (*DirectoryUser, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.directoryUser == nil || f.directoryUser.Sub != sub {
+		return nil, ErrNotFound
+	}
+	return f.directoryUser, nil
+}
+
+func (f *fakeAuthzService) ListDirectoryRoles(context.Context) ([]DirectoryRole, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.directoryRoles, nil
 }
 
 func (f *fakeAuthzService) GetAvatar(_ context.Context, targetSub string) (*Avatar, []byte, error) {

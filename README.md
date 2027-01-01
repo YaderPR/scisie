@@ -105,6 +105,7 @@ Además de la firma, cada petición comprueba que el usuario espejo esté activo
 | `POST /equipos/:id/baja` | `equipos.dar_baja` | Baja lógica con `{"confirmar": true}`; el equipo pasa a `dado_de_baja` y conserva su historial |
 | `POST /equipos/:id/observaciones` | `equipos.editar` | Agrega una nota al historial (`{"observaciones": "..."}`) sin modificar los datos del equipo |
 | `GET /equipos/:id/movimientos` | `equipos.ver` | Historial paginado, del más reciente al más antiguo, filtrable por `tipo`, `desde` y `hasta` |
+| `GET /dashboard/resumen` | `dashboard.ver` | Resumen del dashboard (RF-26 a RF-30): indicadores, distribuciones por estado/categoría/ubicación, últimos 10 movimientos y 5 altas recientes; inventario vacío devuelve ceros y listas vacías |
 
 No existe ruta `DELETE`: las bajas son lógicas (`PUT` con `activo: false` en catálogos y la acción dedicada `POST /equipos/:id/baja` en equipos), los registros desactivados se conservan y pueden reactivarse. Los duplicados sin distinguir mayúsculas responden `409`; los errores de validación, `400`; los identificadores inexistentes o mal formados, `404`. Un responsable solo puede crearse o reasignarse a un departamento activo; si su departamento actual fue desactivado después, puede seguir editándose o desactivándose sin cambiarlo.
 
@@ -188,7 +189,7 @@ La infraestructura local (`docker-compose.yml`) usa las variables del `.env`. Lo
 | `COMM_SMTP_FROM` | Remitente de correo | `SCISIE <no-reply@scisie.local>` |
 | `COMM_SMTP_TLS_MODE` | Modo TLS SMTP; en producción usar `starttls` o `tls` | `danger-insecure` |
 
-Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` usa PostgreSQL y MinIO; `core-api` usa PostgreSQL (migraciones del esquema `core`, catálogos y equipos), valida JWT contra el JWKS de Rauthy y consulta a `authz-service`; `communication-service` carga su configuración al iniciar, pero todavía no abre conexiones ni usa esos clientes.
+Las dependencias (PostgreSQL, MinIO, NATS y SMTP) están disponibles en Docker Compose. `authz-service` usa PostgreSQL y MinIO; `core-api` usa PostgreSQL (migraciones del esquema `core`, catálogos y equipos), valida JWT contra el JWKS de Rauthy y consulta a `authz-service`; `communication-service` usa PostgreSQL (esquema `communications`), consulta a `authz-service` (directorio) y a `core-api` (equipos para enlaces de hilos), publica/consuma eventos en NATS JetStream y envía correos por SMTP (Mailpit en local).
 
 ## Frontend
 
@@ -213,9 +214,10 @@ ese layout (y se refresca al navegar); el login y el callback OIDC quedan fuera.
 La apariencia sale de un sistema de componentes documentado en
 `../docs/03-diseno/sistema-componentes.md`: tokens de diseño en
 `src/lib/design/tokens.css`, primitivas en `src/lib/components/ui/`, estructura en
-`layout/` y patrones de negocio en `domain/`. Las páginas no usan clases de paleta ni
-importan iconos directamente. En desarrollo, `/ui` muestra el catálogo visual de las
-primitivas (no se incluye en el build de producción).
+`layout/` y patrones de negocio en `domain/`. Todas las páginas internas (panel,
+equipos, catálogos, administración y perfil) están migradas a esas primitivas; no
+usan clases de paleta ni importan iconos directamente. En desarrollo, `/ui` muestra
+el catálogo visual de las primitivas (en producción redirige a `/`).
 
 Dependencias de interfaz: `bits-ui` (diálogo y menú desplegable) y `@lucide/svelte`
 (iconos, siempre a través de `Icon.svelte`).
@@ -233,7 +235,7 @@ En desarrollo (`npm run dev`), Vite reenvía `/api/authz/*` a `http://localhost:
 
 ### Autenticación OIDC (Rauthy)
 
-La SPA usa **Authorization Code + PKCE (`S256`)** con `oidc-client-ts` y un cliente público (sin `client_secret`). El access token y el ID token viven solo en memoria; `sessionStorage` guarda el estado transitorio de PKCE y una marca booleana `scisie.auth.session` (sin tokens). Al recargar se intenta restaurar la sesión con `prompt=none` por redirección de nivel superior (Rauthy bloquea iframes), y al cerrar sesión se limpia el estado local y se llama al *end-session* de Rauthy.
+La SPA usa **Authorization Code + PKCE (`S256`)** con `oidc-client-ts` y un cliente público (sin `client_secret`). El access token y el ID token viven solo en memoria; `sessionStorage` guarda el estado transitorio de PKCE, una marca booleana `scisie.auth.session` y la ruta interna pendiente `scisie.auth.returnTo` (sin tokens). Al recargar se intenta restaurar la sesión con `prompt=none` por redirección de nivel superior (Rauthy bloquea iframes), y al cerrar sesión se limpia el estado local y se llama al *end-session* de Rauthy. La ruta pretendida se valida contra URLs externas y rutas de autenticación, y el callback devuelve al usuario a ella tras iniciar sesión o restaurar la sesión.
 
 Para habilitar el login en un entorno local nuevo:
 
@@ -251,12 +253,14 @@ Para habilitar el login en un entorno local nuevo:
 
 Flujo resumido:
 
-1. `/` sin sesión redirige a `/login`, que muestra un formulario propio (correo + contraseña) con las primitivas del sistema de diseño.
-2. Al abrir `/login`, la SPA crea la solicitud OIDC (PKCE, `state`, `nonce`) y hace `GET /auth/v1/oidc/authorize` por el proxy same-origin para obtener la sesión `Init` de Rauthy y su token CSRF. Al enviar el formulario, pide un PoW (`POST /auth/v1/pow`), lo resuelve en un Web Worker y llama a `POST /auth/v1/oidc/authorize`; si Rauthy responde `202`, devuelve el código a `/auth/callback` y la SPA lo canjea por tokens (solo memoria) y vuelve a `/`.
-3. MFA, passkeys, consentimiento, ToS y recuperación de contraseña **no** se reimplementan en la SPA: derivan a la página hospedada de Rauthy con la misma solicitud (enlace «Continuar en la página de Rauthy»).
-4. `/` llama a `GET /api/authz/auth/me` con `Authorization: Bearer`; `authz-service` valida firma y claims contra el JWKS y responde la identidad, estado, roles, permisos y metadatos del avatar.
-5. Al recargar, la SPA intenta `prompt=none`; si la sesión del IdP sigue activa obtiene tokens nuevos y repite `/auth/me`; si no, redirige a `/login`.
-6. **Cerrar sesión** limpia el estado local, invoca el *end-session* de Rauthy y vuelve a `/login`.
+- **Dashboard (RF-26 a RF-30, CU-14, HU-24/HU-25):** `GET /dashboard/resumen` agrega en una transacción `REPEATABLE READ` de solo lectura los indicadores, las distribuciones por estado, categoría y ubicación y la actividad reciente (últimos 10 movimientos y 5 altas). La SPA muestra en `/` 5 tarjetas de indicadores, una dona SVG propia, barras horizontas CSS, actividad y altas enlazadas a la ficha del equipo, con estados de carga, error, permiso y vacío, y sin librerías de gráficos externas.
+- **Equipos e historial (RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- **Login propio (rebanada actual):** `/login` pide correo y contraseña en la SPA y llama a la API JSON de Rauthy por el proxy same-origin `/auth/v1`, con el token CSRF en memoria y el Proof-of-Work resuelto en un Web Worker; MFA, passkeys, consentimiento, ToS y recuperación derivan a la página hospedada de Rauthy.
+- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes (RF-20 a RF-25).
+- `core-api` usa PostgreSQL y NATS (outbox y planificador de alertas); `communication-service` usa PostgreSQL, `authz-service`, `core-api` (equipos), NATS JetStream y SMTP (Mailpit en local).
+- **Shell y sistema de componentes (pulido, rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias (`Tabs`, `FileInput`, `Checkbox` enriquecido incluidas), iconos centralizados y sesión cargada una sola vez; panel, equipos, `/catalogos`, `/admin/usuarios`, `/admin/roles` y `/perfil` migrados a las primitivas; recarga profunda y enlace directo conservan la ruta tras el flujo OIDC; catálogo visual `/ui` solo en desarrollo.
+- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y el buscador global en el top bar.
 
 La documentación pedagógica completa está en `../docs/07-exposicion/componentes/autenticacion-oidc.md` y `../docs/07-exposicion/componentes/authz-service.md`.
 
@@ -290,10 +294,11 @@ La documentación del proyecto está en `../docs/`:
 - **Gestión de usuarios, roles y permisos:** espejo local `authz.usuarios` sincronizado con la Admin API de Rauthy; endpoints de usuarios, roles y permisos con autorización por permiso; desactivación lógica (bloquea aunque el JWT siga vigente); protección del último administrador (RF-40).
 - **Avatar y «Mi perfil» (RF-38/CU-05/HU-07):** cada usuario consulta y actualiza su avatar desde `/perfil` (PNG/JPEG/WebP ≤ 512 KB, validado por contenido real); el administrador puede ver y reemplazar el avatar de cualquier usuario desde `/admin/usuarios`. Los binarios viven en MinIO (bucket privado `avatars`) y los metadatos en `authz.avatares`; se sirven solo por endpoint autenticado, el reemplazo compensa fallos y el navegador nunca accede directo a MinIO (RNF-23, RNF-24).
 - **Base de `core-api` y catálogos (RF-12 a RF-15, CU-11):** migración inicial `core` con `categorias`, `ubicaciones`, `departamentos` y `responsables`; CRUD con baja lógica y validaciones de dominio; autorización en dos pasos (JWT local con JWKS + `GET /auth/me` en `authz-service`, sin caché y fail-closed). La SPA añade `/catalogos` con cuatro pestañas para crear, editar, desactivar y reactivar registros, visible solo con el permiso `catalogos.gestionar`.
-- **Equipos e historial (rebanada actual, RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
-- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*.
-- **Login propio (rebanada actual):** `/login` pide correo y contraseña en la SPA y llama a la API JSON de Rauthy por el proxy same-origin `/auth/v1`, con el token CSRF en memoria y el Proof-of-Work resuelto en un Web Worker; MFA, passkeys, consentimiento, ToS y recuperación derivan a la página hospedada de Rauthy. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
-- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes/dashboard, alertas y `communication-service`.
-- `communication-service` carga su configuración de PostgreSQL, MinIO, NATS y SMTP, aún sin abrir conexiones; `core-api` todavía no usa MinIO ni NATS.
-- **Shell y sistema de componentes (rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias, iconos centralizados y sesión cargada una sola vez; catálogo visual `/ui` solo en desarrollo.
-- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y adaptar `/catalogos`, `/admin/*` y `/perfil` a las primitivas del sistema.
+- **Dashboard (RF-26 a RF-30, CU-14, HU-24/HU-25):** `GET /dashboard/resumen` agrega en una transacción `REPEATABLE READ` de solo lectura los indicadores, las distribuciones por estado, categoría y ubicación y la actividad reciente (últimos 10 movimientos y 5 altas). La SPA muestra en `/` 5 tarjetas de indicadores, una dona SVG propia, barras horizontas CSS, actividad y altas enlazadas a la ficha del equipo, con estados de carga, error, permiso y vacío, y sin librerías de gráficos externas.
+- **Equipos e historial (RF-06 a RF-11 y RF-16 a RF-19, CU-06 a CU-10 y CU-12):** migración `00002_equipos_movimientos.sql` con `core.equipos` y `core.movimientos` (append-only); alta, edición con movimientos automáticos en la misma transacción, observaciones manuales, baja lógica dedicada con confirmación, listado con búsqueda/filtros/orden/paginación e historial filtrable. La SPA añade `/equipos` y `/equipos/[id]` con las acciones visibles según `equipos.crear`, `equipos.editar` y `equipos.dar_baja`.
+- El login OIDC de la SPA está operativo de extremo a extremo: Authorization Code + PKCE, callback, shell protegido con `/auth/me`, restauración al recargar con `prompt=none` y logout con *end-session*. La SPA incluye `/perfil`, `/catalogos`, `/equipos`, `/equipos/[id]` y las pantallas de administración `/admin/usuarios` y `/admin/roles` (enlaces visibles solo con permiso).
+- **Login propio (rebanada actual):** `/login` pide correo y contraseña en la SPA y llama a la API JSON de Rauthy por el proxy same-origin `/auth/v1`, con el token CSRF en memoria y el Proof-of-Work resuelto en un Web Worker; MFA, passkeys, consentimiento, ToS y recuperación derivan a la página hospedada de Rauthy.
+- Pendiente para siguientes rebanadas: refresh token con rotación, iconos de categoría (RF-49), fotos de equipo (RF-50), auditoría (RF-35 a RF-37), reportes (RF-20 a RF-25).
+- `core-api` usa PostgreSQL y NATS (outbox y planificador de alertas); `communication-service` usa PostgreSQL, `authz-service`, `core-api` (equipos), NATS JetStream y SMTP (Mailpit en local).
+- **Shell y sistema de componentes (pulido, rebanada actual):** interfaz unificada bajo un único marco (sidebar, top bar, zona de usuario) con tokens de diseño, primitivas propias (`Tabs`, `FileInput`, `Checkbox` enriquecido incluidas), iconos centralizados y sesión cargada una sola vez; panel, equipos, `/catalogos`, `/admin/usuarios`, `/admin/roles` y `/perfil` migrados a las primitivas; recarga profunda y enlace directo conservan la ruta tras el flujo OIDC; catálogo visual `/ui` solo en desarrollo.
+- El frontend compila como SPA; faltan los módulos de seguimiento/alertas, fotos y reportes, y el buscador global en el top bar.

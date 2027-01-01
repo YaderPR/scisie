@@ -2,11 +2,13 @@ import { goto } from '$app/navigation';
 import { ApiError, fetchCurrentUser, type CurrentUserResponse } from '../api/client';
 import { clearLocalSession, getCurrentUser, hasSessionHint } from './oidc';
 import { trySilentRestore } from './rauthy-login';
+import { rememberCurrentLocation } from './return-to';
 
 // Intenta restaurar la sesión con prompt=none tras una recarga, sin salir de
 // la SPA ni pasar por páginas intermedias; si no hay sesión en el IdP, limpia
 // la pista local y manda al login.
 export async function restoreOrLogin(): Promise<void> {
+	rememberCurrentLocation();
 	if (hasSessionHint()) {
 		try {
 			if (await trySilentRestore()) return;
@@ -35,6 +37,7 @@ export async function loadSessionOrRedirect(): Promise<CurrentUserResponse | nul
 		return await fetchCurrentUser();
 	} catch (error) {
 		if (error instanceof ApiError && error.status === 401) {
+			rememberCurrentLocation();
 			await clearLocalSession();
 			await goto('/login?error=1', { replace: true });
 			return null;

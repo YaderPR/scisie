@@ -6,6 +6,7 @@ import {
 	type User,
 	type UserManagerSettings
 } from 'oidc-client-ts';
+import { clearReturnTo } from './return-to';
 
 const issuer = (import.meta.env.VITE_OIDC_ISSUER?.trim() || 'http://localhost:8100/auth/v1/').replace(
 	/\/?$/,
@@ -161,6 +162,7 @@ export async function signOut(): Promise<void> {
 	const url = new URL(proxied('/oidc/logout'));
 	if (user?.id_token) url.searchParams.set('id_token_hint', user.id_token);
 	url.searchParams.set('post_logout_redirect_uri', `${appOrigin()}/login`);
+	clearReturnTo();
 	try {
 		const response = await fetch(url, {
 			method: 'GET',

@@ -101,8 +101,10 @@ func main() {
 		"bucket", s3Config.Bucket,
 	)
 
+	internalToken := config.InternalAPIToken()
 	register := func(router *gin.Engine) {
 		authz.RegisterRoutes(router, validator, service, logger)
+		authz.RegisterInternalRoutes(router, service, internalToken, logger)
 	}
 	if err := httpserver.Run(config.Address("AUTHZ_ADDR", ":8101"), logger, register); err != nil {
 		logger.Error("el servicio terminó con error", "error", err)

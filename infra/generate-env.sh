@@ -68,6 +68,16 @@ RAUTHY_ENC_KEY_ACTIVE=$key_id
 RAUTHY_COOKIE_MODE=danger-insecure
 RAUTHY_RP_ID=localhost
 RAUTHY_RP_ORIGIN=http://localhost:8100
+
+INTERNAL_API_TOKEN=$(rand_hex 32)
+APP_PUBLIC_URL=http://localhost:5173
+AUTHZ_ADDR=:8101
+CORE_ADDR=:8102
+COMM_ADDR=:8103
+CORE_URL=http://localhost:8102
+CORE_ALERTAS_INTERVALO=24h
+CORE_OUTBOX_INTERVALO=5s
+COMM_CORREO_INTERVALO=5s
 EOF
 
 echo "Archivo $ENV_FILE generado con secretos aleatorios (permisos 600)."

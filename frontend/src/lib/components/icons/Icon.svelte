@@ -4,6 +4,7 @@
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import Archive from '@lucide/svelte/icons/archive';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import Bell from '@lucide/svelte/icons/bell';
 	import Boxes from '@lucide/svelte/icons/boxes';
 	import Building2 from '@lucide/svelte/icons/building-2';
 	import Check from '@lucide/svelte/icons/check';
@@ -20,14 +21,20 @@
 	import Info from '@lucide/svelte/icons/info';
 	import Laptop from '@lucide/svelte/icons/laptop';
 	import Layers from '@lucide/svelte/icons/layers';
+	import Inbox from '@lucide/svelte/icons/inbox';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import Mail from '@lucide/svelte/icons/mail';
+	import Megaphone from '@lucide/svelte/icons/megaphone';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Package from '@lucide/svelte/icons/package';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Reply from '@lucide/svelte/icons/reply';
 	import Search from '@lucide/svelte/icons/search';
+	import Send from '@lucide/svelte/icons/send';
 	import Settings from '@lucide/svelte/icons/settings';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import User from '@lucide/svelte/icons/user';
@@ -76,7 +83,14 @@
 		wrench: Wrench,
 		database: Database,
 		eye: Eye,
-		'eye-off': EyeOff
+		'eye-off': EyeOff,
+		bell: Bell,
+		mail: Mail,
+		megaphone: Megaphone,
+		'message-square': MessageSquare,
+		send: Send,
+		reply: Reply,
+		inbox: Inbox
 	};
 
 	let {

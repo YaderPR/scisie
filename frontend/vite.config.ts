@@ -13,6 +13,11 @@ const apiProxy = {
 		target: 'http://localhost:8102',
 		changeOrigin: true,
 		rewrite: (path: string) => path.replace(/^\/api\/core/, '')
+	},
+	'/api/comm': {
+		target: 'http://localhost:8103',
+		changeOrigin: true,
+		rewrite: (path: string) => path.replace(/^\/api\/comm/, '')
 	}
 };
 

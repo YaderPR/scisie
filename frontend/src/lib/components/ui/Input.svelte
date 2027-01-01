@@ -6,6 +6,7 @@
 		type = 'text',
 		name,
 		placeholder,
+		minlength,
 		maxlength,
 		autocomplete = undefined as AutoFill | undefined,
 		required = false,
@@ -20,6 +21,7 @@
 		type?: string;
 		name?: string;
 		placeholder?: string;
+		minlength?: number;
 		maxlength?: number;
 		autocomplete?: AutoFill;
 		required?: boolean;
@@ -38,6 +40,7 @@
 	{name}
 	bind:value
 	{placeholder}
+	{minlength}
 	{maxlength}
 	{autocomplete}
 	{required}
