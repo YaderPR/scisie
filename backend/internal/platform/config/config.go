@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // String devuelve el valor de la variable de entorno o el valor por defecto
@@ -21,6 +22,34 @@ func String(key, fallback string) string {
 // la dirección real en la documentación y los logs.
 func Address(key, fallback string) string {
 	return String(key, fallback)
+}
+
+// Duration lee una duración en formato Go (por ejemplo "15s", "24h"). Si la
+// variable falta o no es válida devuelve fallback. Se usa para los intervalos
+// del planificador de alertas, del relay de outbox y del worker SMTP.
+func Duration(key string, fallback time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+// InternalAPIToken devuelve el token compartido que autentica las llamadas
+// internas entre servicios. Si está vacío, los endpoints /internal fallan
+// cerrados.
+func InternalAPIToken() string {
+	return String("INTERNAL_API_TOKEN", "")
+}
+
+// AppPublicURL devuelve la URL pública del frontend usada para construir los
+// enlaces de los correos y notificaciones (por ejemplo http://localhost:5173).
+func AppPublicURL() string {
+	return strings.TrimRight(String("APP_PUBLIC_URL", "http://localhost:5173"), "/")
 }
 
 // RauthyConfig agrupa la configuración necesaria para conectarse al IdP Rauthy.
@@ -118,6 +147,41 @@ func CoreDB() CoreDBConfig {
 		OwnerUser:     String("CORE_DB_OWNER_USER", "core_owner"),
 		OwnerPassword: String("CORE_DB_OWNER_PASSWORD", ""),
 	}
+}
+
+// CommDBConfig agrupa la configuración de la base de datos de
+// communication-service. AppUser es el usuario limitado; OwnerUser solo se
+// usa para aplicar migraciones goose.
+type CommDBConfig struct {
+	Host          string
+	Port          string
+	Name          string
+	SSLMode       string
+	AppUser       string
+	AppPassword   string
+	OwnerUser     string
+	OwnerPassword string
+}
+
+// CommDB lee la configuración PostgreSQL de communication-service desde el
+// entorno (COMM_DB_HOST, COMM_DB_PORT, COMM_DB_NAME, COMM_DB_APP_PASSWORD...).
+func CommDB() CommDBConfig {
+	return CommDBConfig{
+		Host:          String("COMM_DB_HOST", "localhost"),
+		Port:          String("COMM_DB_PORT", "5432"),
+		Name:          String("COMM_DB_NAME", "scisie"),
+		SSLMode:       String("COMM_DB_SSLMODE", "disable"),
+		AppUser:       String("COMM_DB_USER", "comm_app"),
+		AppPassword:   String("COMM_DB_APP_PASSWORD", ""),
+		OwnerUser:     String("COMM_DB_OWNER_USER", "comm_owner"),
+		OwnerPassword: String("COMM_DB_OWNER_PASSWORD", ""),
+	}
+}
+
+// CoreURL devuelve la URL base interna de core-api, usada por
+// communication-service para validar el vínculo de un hilo con un equipo.
+func CoreURL() string {
+	return String("CORE_URL", "http://localhost:8102")
 }
 
 // AuthzURL devuelve la URL base interna de authz-service, usada por otros

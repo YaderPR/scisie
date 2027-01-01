@@ -404,6 +404,75 @@ func loadRole(ctx context.Context, q querier, id string) (*Role, error) {
 	return role, nil
 }
 
+func (r *repository) listDirectoryUsers(ctx context.Context, estado, rol string) ([]DirectoryUser, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT u.sub, u.nombre, u.email, u.estado
+		FROM authz.usuarios u
+		WHERE ($1 = '' OR u.estado = $1)
+		  AND ($2 = '' OR EXISTS (
+			SELECT 1
+			FROM authz.usuario_roles ur
+			JOIN authz.roles r ON r.id = ur.rol_id
+			WHERE ur.usuario_sub = u.sub
+			  AND (r.id::text = $2 OR lower(r.nombre) = lower($2))
+		  ))
+		ORDER BY lower(u.nombre), lower(u.email)
+	`, estado, rol)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := []DirectoryUser{}
+	for rows.Next() {
+		var user DirectoryUser
+		if err := rows.Scan(&user.Sub, &user.Nombre, &user.Email, &user.Estado); err != nil {
+			return nil, err
+		}
+		users = append(users, user)
+	}
+	return users, rows.Err()
+}
+
+func (r *repository) getDirectoryUser(ctx context.Context, sub string) (*DirectoryUser, error) {
+	var user DirectoryUser
+	err := r.pool.QueryRow(ctx, `
+		SELECT sub, nombre, email, estado
+		FROM authz.usuarios
+		WHERE sub = $1
+	`, sub).Scan(&user.Sub, &user.Nombre, &user.Email, &user.Estado)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &user, nil
+}
+
+func (r *repository) listDirectoryRoles(ctx context.Context) ([]DirectoryRole, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT id::text, nombre
+		FROM authz.roles
+		WHERE activo = true
+		ORDER BY lower(nombre)
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	roles := []DirectoryRole{}
+	for rows.Next() {
+		var role DirectoryRole
+		if err := rows.Scan(&role.ID, &role.Nombre); err != nil {
+			return nil, err
+		}
+		roles = append(roles, role)
+	}
+	return roles, rows.Err()
+}
+
 func (r *repository) listPermissions(ctx context.Context) ([]Permission, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT clave, modulo, descripcion

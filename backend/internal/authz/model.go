@@ -88,6 +88,22 @@ type Role struct {
 	ActualizadoEn time.Time `json:"actualizado_en"`
 }
 
+// DirectoryUser es la vista mínima de un usuario para directorios internos y
+// públicos (selección de destinatarios de mensajería y comunicados). No expone
+// roles, avatar ni datos de auditoría.
+type DirectoryUser struct {
+	Sub    string `json:"sub"`
+	Nombre string `json:"nombre"`
+	Email  string `json:"email"`
+	Estado string `json:"estado,omitempty"`
+}
+
+// DirectoryRole es la referencia mínima de un rol activo para selectores.
+type DirectoryRole struct {
+	ID     string `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
 // Permission es una entrada del catálogo de permisos.
 type Permission struct {
 	Clave                  string `json:"clave"`
@@ -348,4 +364,7 @@ type AuthzService interface {
 	ListPermissions(ctx context.Context) ([]Permission, error)
 	UpdateAvatar(ctx context.Context, actorSub, targetSub string, data []byte) (*Avatar, error)
 	GetAvatar(ctx context.Context, targetSub string) (*Avatar, []byte, error)
+	ListDirectoryUsers(ctx context.Context, estado, rol string) ([]DirectoryUser, error)
+	GetDirectoryUser(ctx context.Context, sub string) (*DirectoryUser, error)
+	ListDirectoryRoles(ctx context.Context) ([]DirectoryRole, error)
 }
