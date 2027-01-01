@@ -590,3 +590,55 @@ export function listMovimientosEquipo(
 		`/equipos/${encodeURIComponent(id)}/movimientos${buildQuery({ ...params })}`
 	);
 }
+
+export interface DashboardIndicadores {
+	total: number;
+	operativo: number;
+	en_reparacion: number;
+	en_almacen: number;
+	dado_de_baja: number;
+}
+
+export interface DashboardItem {
+	clave: string;
+	nombre: string;
+	detalle?: string;
+	cantidad: number;
+}
+
+export interface DashboardMovimiento {
+	id: string;
+	equipo_id: string;
+	equipo_codigo: string;
+	equipo_nombre: string;
+	tipo: MovimientoTipo;
+	valor_anterior: string;
+	valor_nuevo: string;
+	observaciones: string;
+	usuario_sub: string;
+	creado_en: string;
+}
+
+export interface DashboardEquipo {
+	id: string;
+	codigo_patrimonial: string;
+	nombre: string;
+	estado: EquipoEstado;
+	categoria_nombre: string;
+	ubicacion_nombre: string;
+	ubicacion_edificio: string;
+	creado_en: string;
+}
+
+export interface DashboardResumen {
+	indicadores: DashboardIndicadores;
+	por_estado: DashboardItem[];
+	por_categoria: DashboardItem[];
+	por_ubicacion: DashboardItem[];
+	ultimos_movimientos: DashboardMovimiento[];
+	altas_recientes: DashboardEquipo[];
+}
+
+export function getDashboardResumen(): Promise<DashboardResumen> {
+	return coreFetch<DashboardResumen>('/dashboard/resumen');
+}

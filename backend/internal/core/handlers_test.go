@@ -239,6 +239,7 @@ type coreTestEnv struct {
 	authorizer *fakeAuthorizer
 	service    *fakeCatalogService
 	equipos    *fakeEquiposService
+	dashboard  *fakeDashboardService
 	router     *gin.Engine
 }
 
@@ -252,9 +253,10 @@ func newCoreTestEnv(t *testing.T) *coreTestEnv {
 		authorizer: &fakeAuthorizer{identity: identityWith("catalogos.gestionar")},
 		service:    &fakeCatalogService{},
 		equipos:    &fakeEquiposService{},
+		dashboard:  &fakeDashboardService{},
 	}
 	env.router = gin.New()
-	RegisterRoutes(env.router, validator, env.authorizer, env.service, env.equipos, coreTestLogger())
+	RegisterRoutes(env.router, validator, env.authorizer, env.service, env.equipos, env.dashboard, coreTestLogger())
 	return env
 }
 

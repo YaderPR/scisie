@@ -1,6 +1,7 @@
 // Package core agrupa la lógica del servicio core-api: catálogos base del
 // inventario (RF-12 a RF-15), equipos e historial (RF-06 a RF-11 y RF-16 a
-// RF-19) y, en siguientes rebanadas, fotos, reportes, respaldos y auditoría.
+// RF-19), dashboard (RF-26 a RF-30) y, en siguientes rebanadas, fotos,
+// reportes, respaldos y auditoría.
 package core
 
 import (
@@ -20,9 +21,11 @@ import (
 // requiere catalogos.gestionar (RF-12 a RF-15). Equipos: leer requiere
 // equipos.ver; crear equipos.crear; editar y agregar observaciones
 // equipos.editar; dar de baja equipos.dar_baja (RF-06 a RF-11, RF-16 a RF-19).
-func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, authorizer Authorizer, catalogService CatalogService, equiposService EquiposService, logger *slog.Logger) {
+// Dashboard: resumen de solo lectura con dashboard.ver (RF-26 a RF-30).
+func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, authorizer Authorizer, catalogService CatalogService, equiposService EquiposService, dashboardService DashboardService, logger *slog.Logger) {
 	h := &handler{service: catalogService, logger: logger}
 	eh := &equiposHandler{service: equiposService, logger: logger}
+	dh := &dashboardHandler{service: dashboardService, logger: logger}
 
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "core-api"})
@@ -65,4 +68,8 @@ func RegisterRoutes(router *gin.Engine, validator *platformauth.Validator, autho
 	equipos.POST("/:id/baja", canDarDeBaja, eh.darDeBaja)
 	equipos.POST("/:id/observaciones", canEditEquipos, eh.agregarObservacion)
 	equipos.GET("/:id/movimientos", canViewEquipos, eh.listMovimientos)
+
+	dashboard := router.Group("/dashboard")
+	dashboard.Use(AuthMiddleware(validator), AuthorizationMiddleware(authorizer, logger))
+	dashboard.GET("/resumen", RequirePermission("dashboard.ver"), dh.getDashboard)
 }

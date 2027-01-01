@@ -20,6 +20,13 @@
 	import FormField from '#lib/components/domain/FormField.svelte';
 	import PageHeader from '#lib/components/domain/PageHeader.svelte';
 	import StatusBadge from '#lib/components/domain/StatusBadge.svelte';
+	import ActivityList from '#lib/components/domain/ActivityList.svelte';
+	import RecentEquiposList from '#lib/components/domain/RecentEquiposList.svelte';
+	import StatCard from '#lib/components/domain/StatCard.svelte';
+	import DonutChart from '#lib/components/charts/DonutChart.svelte';
+	import HorizontalBarChart from '#lib/components/charts/HorizontalBarChart.svelte';
+	import type { ChartDatum } from '#lib/components/charts/types';
+	import type { DashboardEquipo, DashboardMovimiento } from '#lib/api/client';
 	import Icon from '#lib/components/icons/Icon.svelte';
 	import { ICON_NAMES } from '#lib/components/icons/icons';
 	import { toast } from '#lib/design/toast.svelte';
@@ -39,6 +46,59 @@
 	const ROWS = [
 		{ codigo: 'EQ-0001', nombre: 'Laptop de laboratorio', estado: 'operativo' as const },
 		{ codigo: 'EQ-0002', nombre: 'Proyector del aula', estado: 'en_reparacion' as const }
+	];
+
+	const CHART_ESTADO: ChartDatum[] = [
+		{ key: 'operativo', label: 'Operativo', value: 12, tone: 'success' },
+		{ key: 'en_reparacion', label: 'En reparación', value: 3, tone: 'warning' },
+		{ key: 'en_almacen', label: 'En almacén', value: 2, tone: 'info' },
+		{ key: 'dado_de_baja', label: 'Dado de baja', value: 1, tone: 'danger' }
+	];
+
+	const CHART_BARRAS: ChartDatum[] = [
+		{ key: 'laptops', label: 'Laptops', value: 9, tone: 'primary' },
+		{ key: 'proyectores', label: 'Proyectores', value: 5, tone: 'primary' },
+		{ key: 'servidores', label: 'Servidores', value: 4, tone: 'primary' }
+	];
+
+	const DEMO_MOVIMIENTOS: DashboardMovimiento[] = [
+		{
+			id: 'mov-1',
+			equipo_id: '11111111-1111-4111-8111-111111111111',
+			equipo_codigo: 'EQ-0001',
+			equipo_nombre: 'Laptop de laboratorio',
+			tipo: 'estado',
+			valor_anterior: 'Operativo',
+			valor_nuevo: 'En reparación',
+			observaciones: '',
+			usuario_sub: 'demo',
+			creado_en: new Date().toISOString()
+		},
+		{
+			id: 'mov-2',
+			equipo_id: '11111111-1111-4111-8111-111111111111',
+			equipo_codigo: 'EQ-0002',
+			equipo_nombre: 'Proyector del aula',
+			tipo: 'observacion',
+			valor_anterior: '',
+			valor_nuevo: '',
+			observaciones: 'Se revisó la lámpara y se solicitó repuesto.',
+			usuario_sub: 'demo',
+			creado_en: new Date().toISOString()
+		}
+	];
+
+	const DEMO_ALTAS: DashboardEquipo[] = [
+		{
+			id: '11111111-1111-4111-8111-111111111111',
+			codigo_patrimonial: 'EQ-0001',
+			nombre: 'Laptop de laboratorio',
+			estado: 'operativo',
+			categoria_nombre: 'Laptops',
+			ubicacion_nombre: 'Laboratorio',
+			ubicacion_edificio: 'Edificio A',
+			creado_en: new Date().toISOString()
+		}
 	];
 
 	let dialogOpen = $state(false);
@@ -197,6 +257,25 @@
 				<Button variant="secondary" onclick={() => toast.danger('Algo salió mal.')}>
 					Aviso de error
 				</Button>
+			</div>
+		</Card>
+
+		<Card title="Indicadores y gráficos">
+			<div class="grid gap-4 sm:grid-cols-3">
+				<StatCard label="Total de equipos" value={18} icon="boxes" tone="primary" hint="Incluye dados de baja" />
+				<StatCard label="Operativos" value={12} icon="check" tone="success" />
+				<StatCard label="En reparación" value={3} icon="wrench" tone="warning" />
+			</div>
+			<div class="mt-6 grid gap-6 lg:grid-cols-2">
+				<DonutChart items={CHART_ESTADO} total={18} ariaLabel="Equipos por estado" />
+				<HorizontalBarChart items={CHART_BARRAS} total={18} ariaLabel="Equipos por categoría" />
+			</div>
+		</Card>
+
+		<Card title="Actividad y altas recientes">
+			<div class="grid gap-6 lg:grid-cols-2">
+				<ActivityList movimientos={DEMO_MOVIMIENTOS} />
+				<RecentEquiposList equipos={DEMO_ALTAS} />
 			</div>
 		</Card>
 
